@@ -1,0 +1,21 @@
+{
+  "@@locale": "mr",
+  "appName": "निधारा",
+  "brandTagline": "तुमचा व्यवसाय. आमची साथ.",
+  "brandSubTagline": "स्वप्न पहा. नियोजन करा. वाढवा.",
+  "navHome": "होम",
+  "navSchemes": "योजना",
+  "navDocuments": "कागदपत्रे",
+  "navMore": "अधिक",
+  "speakNow": "आता बोला",
+  "languageTitle": "तुमची भाषा निवडा",
+  "continueAction": "पुढे जा",
+  "backAction": "मागे",
+  "cancelAction": "रद्द करा",
+  "confirmAction": "निश्चित करा",
+  "greetingWelcome": "नमस्कार",
+  "schemesTitle": "सरकारी योजना",
+  "documentsTitle": "व्यवसाय कागदपत्रे",
+  "journeyTitle": "माझा कर्ज तयारी प्रवास",
+  "moreTitle": "अधिक साधने"
+}

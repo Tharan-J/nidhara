@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nidhara/app/theme/app_theme.dart';
+import 'package:nidhara/features/consent/presentation/consent_screen.dart';
+import 'package:nidhara/features/financial_dossier/presentation/application_approval_screen.dart';
+import 'package:nidhara/features/financial_evidence/presentation/financial_evidence_explorer_screen.dart';
+import 'package:nidhara/features/home/presentation/home_dashboard_screen.dart';
+import 'package:nidhara/features/onboarding/presentation/language_selection_screen.dart';
+import 'package:nidhara/features/schemes/presentation/schemes_screen.dart';
+import 'package:nidhara/features/voice_assistant/presentation/screens/voice_assistant_screen.dart';
+import 'package:nidhara/l10n/app_localizations.dart';
+import 'package:nidhara/shared/providers/core_providers.dart';
+
+Widget _wrapForTest(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  double width = 390,
+  double textScale = 1.0,
+  bool disableAnimations = false,
+}) {
+  return ProviderScope(
+    child: MediaQuery(
+      data: MediaQueryData(
+        size: Size(width, 844),
+        textScaler: TextScaler.linear(textScale),
+        disableAnimations: disableAnimations,
+      ),
+      child: MaterialApp(
+        theme: AppTheme.light(languageCode: locale.languageCode),
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: child,
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('Language selection displays all 7 native scripts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapForTest(const LanguageSelectionScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('English'), findsOneWidget);
+    expect(find.text('தமிழ்'), findsOneWidget);
+    expect(find.text('हिन्दी'), findsOneWidget);
+    expect(find.text('తెలుగు'), findsOneWidget);
+    expect(find.text('ಕನ್ನಡ'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('മലയാളം'), 200);
+    expect(find.text('മലയാളം'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('मराठी'), 200);
+    expect(find.text('मराठी'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Home dashboard renders Speak Now, demo data, and Tamil support',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrapForTest(const HomeDashboardScreen(), locale: const Locale('ta')),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Sri Lakshmi Tailoring'), findsOneWidget);
+      expect(find.text('இப்போது பேசுங்கள்'), findsOneWidget);
+      expect(find.text('₹80,000'), findsOneWidget);
+      expect(find.text('₹25,000'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Home dashboard handles 320dp narrow viewport & 2.0x text scale',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrapForTest(
+          const HomeDashboardScreen(),
+          width: 320,
+          textScale: 2.0,
+          disableAnimations: true,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Speak Now'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Consent screen starts with zero preselected switches', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapForTest(const ConsentScreen()));
+    await tester.pumpAndSettle();
+
+    // Check initial visible switches
+    for (final s in tester.widgetList<Switch>(find.byType(Switch))) {
+      expect(s.value, isFalse);
+    }
+
+    // Scroll to bottom to verify remaining consent switches are also false
+    await tester.scrollUntilVisible(find.text('External report sharing'), 200);
+    for (final s in tester.widgetList<Switch>(find.byType(Switch))) {
+      expect(s.value, isFalse);
+    }
+  });
+
+  testWidgets('Financial Evidence Explorer separates declared vs supported', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapForTest(const FinancialEvidenceExplorerScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹80,000'), findsOneWidget);
+    expect(find.text('₹25,000'), findsOneWidget);
+    expect(find.text('₹18,000'), findsOneWidget);
+    expect(find.text('₹15,000'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('₹32,000 – ₹45,000'), 250);
+    expect(find.text('₹32,000 – ₹45,000'), findsOneWidget);
+  });
+
+  testWidgets('Schemes screen distinguishes guarantee cover from loans', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapForTest(const SchemesScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pradhan Mantri MUDRA Yojana (PMMY)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('CGTMSE Credit Guarantee Cover'),
+      300,
+    );
+    expect(find.text('CGTMSE Credit Guarantee Cover'), findsOneWidget);
+    expect(
+      find.text('Lender Guarantee Scheme (Not a Direct Loan)'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Voice assistant opens confirmation sheet on sale sample tap', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapForTest(const VoiceAssistantScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Today I had 5000 rupees sales'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Please Confirm This Entry'), findsWidgets);
+    expect(find.text('₹5,000'), findsOneWidget);
+    expect(find.text('Confirm'), findsOneWidget);
+  });
+
+  testWidgets('Application approval requires both explicit checkboxes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapForTest(const ApplicationApprovalScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.byType(ElevatedButton), 200);
+    final buttonBefore = tester.widget<ElevatedButton>(
+      find.byType(ElevatedButton),
+    );
+    expect(buttonBefore.onPressed, isNull);
+
+    final checkboxes = find.byType(CheckboxListTile);
+    await tester.tap(checkboxes.at(0));
+    await tester.tap(checkboxes.at(1));
+    await tester.pumpAndSettle();
+
+    final buttonAfter = tester.widget<ElevatedButton>(
+      find.byType(ElevatedButton),
+    );
+    expect(buttonAfter.onPressed, isNotNull);
+  });
+
+  testWidgets('Offline banner appears when offline state is toggled', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Consumer(
+            builder: (context, ref, _) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                ref.read(isOfflineProvider.notifier).setOffline(true);
+              });
+              return const HomeDashboardScreen();
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.text('Offline mode: Changes stay on this device until connected.'),
+      findsOneWidget,
+    );
+  });
+}

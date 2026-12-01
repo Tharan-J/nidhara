@@ -1,0 +1,21 @@
+{
+  "@@locale": "te",
+  "appName": "నిధార",
+  "brandTagline": "మీ వ్యాపారం. మా మద్దతు.",
+  "brandSubTagline": "కలలు కనండి. ప్రణాళిక వేయండి. ఎదగండి.",
+  "navHome": "హోమ్",
+  "navSchemes": "పథకాలు",
+  "navDocuments": "పత్రాలు",
+  "navMore": "మరిన్ని",
+  "speakNow": "ఇప్పుడు మాట్లాడండి",
+  "languageTitle": "మీ భాషను ఎంచుకోండి",
+  "continueAction": "కొనసాగండి",
+  "backAction": "వెనుకకు",
+  "cancelAction": "రద్దు చేయండి",
+  "confirmAction": "నిర్ధారించండి",
+  "greetingWelcome": "నమస్కారం",
+  "schemesTitle": "ప్రభుత్వ పథకాలు",
+  "documentsTitle": "వ్యాపార పత్రాలు",
+  "journeyTitle": "నా రుణ సన్నాహక ప్రయాణం",
+  "moreTitle": "మరిన్ని సాధనాలు"
+}

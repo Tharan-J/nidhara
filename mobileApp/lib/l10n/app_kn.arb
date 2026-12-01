@@ -1,0 +1,21 @@
+{
+  "@@locale": "kn",
+  "appName": "ನಿಧಾರಾ",
+  "brandTagline": "ನಿಮ್ಮ ವ್ಯಾಪಾರ. ನಮ್ಮ ಬೆಂಬಲ.",
+  "brandSubTagline": "ಕನಸು ಕಾಣಿರಿ. ಯೋಜಿಸಿ. ಬೆಳೆಯಿರಿ.",
+  "navHome": "ಮುಖಪುಟ",
+  "navSchemes": "ಯೋಜನೆಗಳು",
+  "navDocuments": "ದಾಖಲೆಗಳು",
+  "navMore": "ಇನ್ನಷ್ಟು",
+  "speakNow": "ಈಗ ಮಾತನಾಡಿ",
+  "languageTitle": "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "continueAction": "ಮುಂದುವರಿಸಿ",
+  "backAction": "ಹಿಂದೆ",
+  "cancelAction": "ರದ್ದುಮಾಡಿ",
+  "confirmAction": "ದೃಢೀಕರಿಸಿ",
+  "greetingWelcome": "ನಮಸ್ಕಾರ",
+  "schemesTitle": "ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು",
+  "documentsTitle": "ವ್ಯಾಪಾರ ದಾಖಲೆಗಳು",
+  "journeyTitle": "ನನ್ನ ಸಾಲ ಸಿದ್ಧತೆ ಪಯಣ",
+  "moreTitle": "ಇನ್ನಷ್ಟು ಸಾಧನಗಳು"
+}
