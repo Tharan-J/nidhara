@@ -391,7 +391,7 @@ class OwnerFinancialInterpretationRecord(Base):
     owner_review_status: Mapped[str] = mapped_column(String(32), default="PENDING_REVIEW", nullable=False)
     owner_correction_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     independent_corroboration_status: Mapped[str] = mapped_column(
-        String(64), default="NOT_INDEPENDENTLY_CORROBORATED", nullable=False
+        Text, default="NOT_INDEPENDENTLY_CORROBORATED", nullable=False
     )
     disclosure_text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

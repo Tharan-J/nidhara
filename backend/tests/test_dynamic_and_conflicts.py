@@ -1007,6 +1007,49 @@ class TestDynamicDispatchAndConflicts(unittest.TestCase):
         self.assertNotEqual(distinct_scope.task_id, initial.task_id)
         self.assertEqual(distinct_scope.status, "PENDING")
 
+    def test_15_long_independent_corroboration_status_persistence(self):
+        """Regression test: independent_corroboration_status stores >64-char descriptive text."""
+        from app.db.models import OwnerFinancialInterpretationRecord, VerificationRunRecord
+
+        run = VerificationRunRecord(
+            verification_id="ver_long_interp",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            graph_version="v1",
+            status="RUNNING",
+        )
+        self.db.add(run)
+        self.db.flush()
+
+        long_status = (
+            "Fully corroborated via third-party bank statements and source documents "
+            "with zero unresolved discrepancies."
+        )
+        self.assertGreater(len(long_status), 64)
+
+        audit = VerificationAuditService(self.db)
+        interp = audit.record_owner_interpretation(
+            verification_id="ver_long_interp",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            graph_version="v1",
+            related_claims=["INV-1"],
+            supporting_transactions=["TXN-1"],
+            supporting_documents=["DOC-1"],
+            ai_interpretation_text="Supported trade revenue.",
+            based_on_observed_records=True,
+            based_on_owner_statements=False,
+            independent_corroboration_status=long_status,
+        )
+        self.db.commit()
+
+        fetched = self.db.scalar(
+            select(OwnerFinancialInterpretationRecord).where(
+                OwnerFinancialInterpretationRecord.interpretation_id == interp.interpretation_id
+            )
+        )
+        self.assertEqual(fetched.independent_corroboration_status, long_status)
+
 
 if __name__ == "__main__":
     unittest.main()
