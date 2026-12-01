@@ -424,6 +424,52 @@ class ReadOnlyEvidenceGraphReader:
             for r in rows
         ]
 
+    def verify_reference_ids(
+        self,
+        *,
+        business_id: str,
+        graph_version: str,
+        reference_ids: list[str],
+    ) -> set[str]:
+        """Return the subset of reference_ids that exist as EvidenceNode or relationship IDs."""
+        cleaned = [r.strip() for r in reference_ids if r and r.strip()]
+        if not cleaned:
+            return set()
+        node_q = (
+            "MATCH (n:EvidenceNode {business_id: $business_id, graph_version: $graph_version}) "
+            "WHERE n.node_id IN $ref_ids "
+            "RETURN n.node_id AS ref_id"
+        )
+        rel_q = (
+            "MATCH (:EvidenceNode {business_id: $business_id, graph_version: $graph_version})"
+            "-[r]-"
+            "(:EvidenceNode {business_id: $business_id, graph_version: $graph_version}) "
+            "WHERE r.relationship_id IN $ref_ids "
+            "RETURN r.relationship_id AS ref_id"
+        )
+        with self._client.driver.session(database=self._client.database) as session:
+            found_nodes = {
+                row["ref_id"]
+                for row in session.run(
+                    node_q,
+                    business_id=business_id,
+                    graph_version=graph_version,
+                    ref_ids=cleaned,
+                )
+                if row.get("ref_id")
+            }
+            found_rels = {
+                row["ref_id"]
+                for row in session.run(
+                    rel_q,
+                    business_id=business_id,
+                    graph_version=graph_version,
+                    ref_ids=cleaned,
+                )
+                if row.get("ref_id")
+            }
+        return found_nodes | found_rels
+
     @staticmethod
     def forbid_write_operation(operation: str) -> None:
         """Guardrail ensuring Verification Agent cannot invoke graph write operations."""

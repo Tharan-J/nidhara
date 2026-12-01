@@ -67,7 +67,7 @@ def _build_verification_response(
             AgentMessageRecord.verification_id == run.verification_id
         )
     ).all()
-    usage = LLMUsageTracker(db).get_workflow_totals(run.workflow_id)
+    usage = LLMUsageTracker(db).get_workflow_totals(run.workflow_id, agent_name="verification_agent")
 
     return VerificationRunResponse(
         verification_id=run.verification_id,

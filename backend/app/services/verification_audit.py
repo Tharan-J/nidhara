@@ -107,6 +107,13 @@ class VerificationAuditService:
         self.db.flush()
         return rec
 
+    @staticmethod
+    def _normalize_thread_key(raw: str) -> str:
+        key = (raw or "").strip().upper()
+        if key.endswith("_THREAD"):
+            key = key[: -len("_THREAD")]
+        return key
+
     def create_task(
         self,
         *,
@@ -124,18 +131,44 @@ class VerificationAuditService:
         task_id: str | None = None,
     ) -> InvestigationTaskRecord:
         target_csv = ",".join(target_entities)
-        existing = self.db.scalar(
+        norm_key = self._normalize_thread_key(thread_type or thread_id)
+        new_entities = {e.strip() for e in target_entities if e.strip()}
+
+        existing_tasks = self.db.scalars(
             select(InvestigationTaskRecord).where(
                 InvestigationTaskRecord.verification_id == verification_id,
                 InvestigationTaskRecord.business_id == business_id,
-                InvestigationTaskRecord.thread_type == thread_type,
-                InvestigationTaskRecord.objective == objective,
-                InvestigationTaskRecord.target_entities_csv == target_csv,
                 InvestigationTaskRecord.graph_version == graph_version,
             )
-        )
-        if existing is not None:
-            return existing
+        ).all()
+
+        for existing in existing_tasks:
+            if (
+                existing.thread_type == thread_type
+                and existing.objective == objective
+                and existing.target_entities_csv == target_csv
+            ):
+                return existing
+
+            existing_key = self._normalize_thread_key(existing.thread_type or existing.thread_id)
+            if existing_key != norm_key:
+                continue
+
+            existing_entities = {
+                e.strip() for e in existing.target_entities_csv.split(",") if e.strip()
+            }
+            scope_covered = not new_entities or new_entities.issubset(existing_entities)
+
+            # Prevent redundant self-spawning for the same thread & scope when already
+            # assigned (PENDING/IN_PROGRESS) or already completed, while allowing
+            # legitimate new tasks that introduce distinct target entities.
+            if scope_covered and existing.status in {
+                "PENDING",
+                "IN_PROGRESS",
+                "COMPLETED",
+                "COMPLETED_QUALIFIED",
+            }:
+                return existing
 
         tid = task_id or _new_id("task")
         task = InvestigationTaskRecord(

@@ -604,6 +604,7 @@ def build_verification_coordinator_graph(
             provider=response.provider,
             model=response.model,
             usage=response.usage,
+            agent_name="verification_agent",
         )
         calls_executed = 0
         for tc in response.tool_calls:
@@ -701,6 +702,7 @@ def build_verification_coordinator_graph(
             provider=response.provider,
             model=response.model,
             usage=response.usage,
+            agent_name="verification_agent",
         )
 
         dossier_id: str | None = None
@@ -798,10 +800,12 @@ def build_verification_coordinator_graph(
                 return "pause_evidence_response"
             return "cross_examine_evidence"
 
-        # Check for newly created or unblocked dynamic tasks within budget
+        # Check for newly created or unblocked dynamic tasks within coordinator dispatch budget.
+        # Note: state["iterations"] is the cumulative sum across independent threads, whereas
+        # per-thread limits are enforced by verification_agent_max_thread_iterations in subgraph.py.
         if (
-            state.get("dynamic_dispatch_rounds", 0) < _MAX_DYNAMIC_DISPATCH_ROUNDS
-            and state["iterations"] < settings.verification_agent_max_iterations
+            state.get("dynamic_dispatch_rounds", 0)
+            < min(_MAX_DYNAMIC_DISPATCH_ROUNDS, settings.verification_agent_max_iterations)
             and state["tool_calls_count"] < settings.verification_agent_max_tool_calls
         ):
             eligible, _ = _collect_eligible_tasks(state)

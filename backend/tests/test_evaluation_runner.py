@@ -62,6 +62,41 @@ class TestEvaluationRunnerSafety(unittest.TestCase):
         self.assertEqual(res["health"]["postgres"], "ok")
         self.assertEqual(res["health"]["neo4j"], "ok")
 
+    def test_token_attribution_no_double_counting(self):
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from app.db.base import Base
+        from app.llm.base import TokenUsage
+        from app.llm.usage_tracker import LLMUsageTracker
+
+        engine = create_engine("sqlite:///:memory:", future=True)
+        Base.metadata.create_all(bind=engine)
+        Session = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+        with Session() as db:
+            tracker = LLMUsageTracker(db)
+            tracker.record_usage(
+                workflow_id="wf_tok",
+                business_id="biz_tok",
+                provider="gemini",
+                model="gemini-3.5-flash-lite",
+                usage=TokenUsage(prompt_tokens=100, completion_tokens=20, total_tokens=120),
+                agent_name="evidence_agent",
+            )
+            tracker.record_usage(
+                workflow_id="wf_tok",
+                business_id="biz_tok",
+                provider="gemini",
+                model="gemini-3.5-flash-lite",
+                usage=TokenUsage(prompt_tokens=300, completion_tokens=50, total_tokens=350),
+                agent_name="verification_agent",
+            )
+            db.flush()
+
+            breakdown = tracker.get_workflow_breakdown("wf_tok")
+            self.assertEqual(breakdown["evidence_agent"], {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120})
+            self.assertEqual(breakdown["verification_agent"], {"prompt_tokens": 300, "completion_tokens": 50, "total_tokens": 350})
+            self.assertEqual(breakdown["overall"], {"prompt_tokens": 400, "completion_tokens": 70, "total_tokens": 470})
+
 
 if __name__ == "__main__":
     unittest.main()

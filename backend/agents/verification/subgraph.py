@@ -57,6 +57,7 @@ def build_investigation_subgraph(
             provider=response.provider,
             model=response.model,
             usage=response.usage,
+            agent_name="verification_agent",
         )
 
         tc_dicts = [tc.model_dump() for tc in response.tool_calls]

@@ -52,7 +52,7 @@ def _build_run_response(
         .where(VerificationPackageRecord.workflow_id == run.workflow_id)
         .order_by(desc(VerificationPackageRecord.id))
     )
-    usage = LLMUsageTracker(db).get_workflow_totals(run.workflow_id)
+    usage = LLMUsageTracker(db).get_workflow_totals(run.workflow_id, agent_name="evidence_agent")
     return EvidenceRunStatusResponse(
         workflow_id=run.workflow_id,
         business_id=run.business_id,

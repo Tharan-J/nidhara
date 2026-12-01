@@ -329,6 +329,21 @@ def run_evaluation(
 
             ev_tokens = agent_res.get("evidence_output", {}).get("token_usage", {})
             ver_tokens = agent_res.get("verification_output", {}).get("token_usage", {})
+            ev_usage = {
+                "prompt_tokens": int(ev_tokens.get("prompt_tokens", 0)),
+                "completion_tokens": int(ev_tokens.get("completion_tokens", 0)),
+                "total_tokens": int(ev_tokens.get("total_tokens", 0)),
+            }
+            ver_usage = {
+                "prompt_tokens": int(ver_tokens.get("prompt_tokens", 0)),
+                "completion_tokens": int(ver_tokens.get("completion_tokens", 0)),
+                "total_tokens": int(ver_tokens.get("total_tokens", 0)),
+            }
+            overall_usage = {
+                "prompt_tokens": ev_usage["prompt_tokens"] + ver_usage["prompt_tokens"],
+                "completion_tokens": ev_usage["completion_tokens"] + ver_usage["completion_tokens"],
+                "total_tokens": ev_usage["total_tokens"] + ver_usage["total_tokens"],
+            }
             exec_status = (
                 "COMPLETED"
                 if (
@@ -357,8 +372,9 @@ def run_evaluation(
                 "neo4j_persistence_status": "OK" if agent_res.get("graph_output", {}).get("nodes") else "EMPTY_OR_ERROR",
                 "ground_truth_isolation": agent_res["ground_truth_isolation"],
                 "token_usage": {
-                    "evidence_agent": ev_tokens,
-                    "verification_agent": ver_tokens,
+                    "evidence_agent": ev_usage,
+                    "verification_agent": ver_usage,
+                    "overall": overall_usage,
                 },
                 "errors": agent_res["errors"],
                 "warnings": agent_res["warnings"],

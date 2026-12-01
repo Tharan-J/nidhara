@@ -73,6 +73,9 @@ class LLMUsageRecord(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    agent_name: Mapped[str] = mapped_column(
+        String(64), default="unknown", server_default="unknown", index=True, nullable=False
+    )
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
     model: Mapped[str] = mapped_column(String(128), nullable=False)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

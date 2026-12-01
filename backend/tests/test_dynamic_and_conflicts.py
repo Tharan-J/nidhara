@@ -53,6 +53,9 @@ class _FakeNeo4jSession:
     def run(self, query, **params):
         if "count(n)" in query:
             return _FakeNeo4jResult([{"node_type": "Transaction", "cnt": 1}])
+        if "ref_ids" in params:
+            known = {"txn_1"}
+            return _FakeNeo4jResult([{"ref_id": r} for r in params["ref_ids"] if r in known])
         return _FakeNeo4jResult([])
 
 
@@ -325,7 +328,7 @@ class TestDynamicDispatchAndConflicts(unittest.TestCase):
         # 5 default tasks + 1 dynamic task = 6
         self.assertEqual(len(tasks), 6)
         dyn_task = [t for t in tasks if t.thread_type == "DYNAMIC"][0]
-        self.assertEqual(dyn_task.status, "COMPLETED")
+        self.assertIn(dyn_task.status, {"COMPLETED", "COMPLETED_QUALIFIED"})
         # Prerequisite task ran BEFORE dynamic task
         prereq_id = dyn_task.dependency_task_ids_csv
         self.assertTrue(prereq_id)
@@ -625,6 +628,384 @@ class TestDynamicDispatchAndConflicts(unittest.TestCase):
             )
         )
         self.assertEqual(fetched.resulting_action, long_action)
+
+    def test_12_dynamic_dispatch_above_25_cumulative_iterations_and_loop_guard(self):
+        """Five threads exceeding 25 cumulative iterations still dispatch dynamic tasks, while per-thread and round caps hold."""
+        from agents.verification.graph_flow import _MAX_DYNAMIC_DISPATCH_ROUNDS
+
+        class _MultiIterDynamicLLM(LLMProviderAdapter):
+            def __init__(self):
+                self.iter_by_task: dict[str, int] = {}
+                self.executed_tasks: list[str] = []
+                self.dynamic_spawns = 0
+
+            def generate_with_tools(self, *, system_instruction, messages, tools):
+                last_user = messages[-1]["content"] if messages[-1]["role"] == "user" else ""
+                first_user = messages[0]["content"]
+                if "investigation_task_id='" not in first_user:
+                    return LLMResponse(
+                        text="Generating dossier.",
+                        tool_calls=[
+                            ToolCallRequest(
+                                id="tc_dos",
+                                name="generate_verified_evidence_dossier",
+                                arguments={"business_id": "biz_dc", "graph_version": "v1"},
+                            )
+                        ],
+                        usage=TokenUsage(prompt_tokens=5, completion_tokens=5, total_tokens=10),
+                        model="gemini-3.5-flash-lite",
+                        provider="gemini",
+                    )
+
+                first_user = messages[0]["content"]
+                task_id = first_user.split("investigation_task_id='")[1].split("'")[0]
+                if task_id not in self.executed_tasks:
+                    self.executed_tasks.append(task_id)
+                count = self.iter_by_task.get(task_id, 0) + 1
+                self.iter_by_task[task_id] = count
+
+                # Force each of the 5 initial threads to take 6 iterations (30 total > 25)
+                if "dynamic" not in first_user.lower() and count < 6:
+                    tcs = [
+                        ToolCallRequest(
+                            id=f"tc_g_{task_id}_{count}",
+                            name="get_graph_overview",
+                            arguments={"business_id": "biz_dc", "graph_version": "v1"},
+                        )
+                    ]
+                    if "revenue_thread" in first_user and count == 5:
+                        tcs.append(
+                            ToolCallRequest(
+                                id="tc_spawn_dyn",
+                                name="create_investigation_task",
+                                arguments={
+                                    "business_id": "biz_dc",
+                                    "graph_version": "v1",
+                                    "investigation_thread": "DYNAMIC",
+                                    "target_entities": ["txn_1"],
+                                    "objective": "Verify txn_1 after >25 cumulative iters",
+                                    "reason": "Regression check",
+                                    "priority": "HIGH",
+                                    "dependencies": [task_id],
+                                },
+                            )
+                        )
+                    return LLMResponse(
+                        text=f"Step {count}",
+                        tool_calls=tcs,
+                        usage=TokenUsage(prompt_tokens=5, completion_tokens=5, total_tokens=10),
+                        model="gemini-3.5-flash-lite",
+                        provider="gemini",
+                    )
+
+                # If a dynamic task tries to spawn another dynamic task in a loop,
+                # _MAX_DYNAMIC_DISPATCH_ROUNDS stops unbounded rounds.
+                if ("DYNAMIC" in first_user or "DYN_" in first_user) and self.dynamic_spawns < 5:
+                    self.dynamic_spawns += 1
+                    return LLMResponse(
+                        text="Finish dynamic and spawn another.",
+                        tool_calls=[
+                            ToolCallRequest(
+                                id=f"tc_loop_{self.dynamic_spawns}",
+                                name="create_investigation_task",
+                                arguments={
+                                    "business_id": "biz_dc",
+                                    "graph_version": "v1",
+                                    "investigation_thread": f"DYN_{self.dynamic_spawns}",
+                                    "target_entities": [f"txn_loop_{self.dynamic_spawns}"],
+                                    "objective": f"Loop check {self.dynamic_spawns}",
+                                    "reason": "Loop guard test",
+                                    "priority": "LOW",
+                                    "dependencies": [],
+                                },
+                            ),
+                            ToolCallRequest(
+                                id=f"tc_f_{task_id}",
+                                name="record_investigation_finding",
+                                arguments={
+                                    "business_id": "biz_dc",
+                                    "graph_version": "v1",
+                                    "investigation_task_id": task_id,
+                                    "claim_references": ["claim_loop"],
+                                    "supporting_evidence_references": ["txn_1"],
+                                    "evidence_strength": "SOURCE_ATTESTED",
+                                    "validity_assessment": "VALID",
+                                    "consistency_assessment": "CONSISTENT",
+                                    "integrity_assessment": "NONE",
+                                    "finding_status": "VERIFIED",
+                                    "reasoning_summary": "Verified.",
+                                    "limitations": "None.",
+                                },
+                            ),
+                            ToolCallRequest(
+                                id=f"tc_d_{task_id}",
+                                name="record_investigation_decision",
+                                arguments={
+                                    "business_id": "biz_dc",
+                                    "graph_version": "v1",
+                                    "decision_type": "STOP_QUALIFIED",
+                                    "rationale": "Done.",
+                                    "evidence_references": ["txn_1"],
+                                    "resulting_action": "Stop dynamic thread.",
+                                    "task_id": task_id,
+                                },
+                            ),
+                        ],
+                        usage=TokenUsage(prompt_tokens=5, completion_tokens=5, total_tokens=10),
+                        model="gemini-3.5-flash-lite",
+                        provider="gemini",
+                    )
+
+                return LLMResponse(
+                    text="Done.",
+                    tool_calls=[
+                        ToolCallRequest(
+                            id=f"tc_f_{task_id}",
+                            name="record_investigation_finding",
+                            arguments={
+                                "business_id": "biz_dc",
+                                "graph_version": "v1",
+                                "investigation_task_id": task_id,
+                                "claim_references": ["claim_ok"],
+                                "supporting_evidence_references": ["txn_1"],
+                                "evidence_strength": "SOURCE_ATTESTED",
+                                "validity_assessment": "VALID",
+                                "consistency_assessment": "CONSISTENT",
+                                "integrity_assessment": "NONE",
+                                "finding_status": "VERIFIED",
+                                "reasoning_summary": "Verified.",
+                                "limitations": "None.",
+                            },
+                        )
+                    ],
+                    usage=TokenUsage(prompt_tokens=5, completion_tokens=5, total_tokens=10),
+                    model="gemini-3.5-flash-lite",
+                    provider="gemini",
+                )
+
+        llm = _MultiIterDynamicLLM()
+        runtime = VerificationAgentRuntime(db=self.db, neo4j_client=self.neo4j)
+        run = runtime.start(workflow_id="wf_dc", llm=llm)
+        self.assertEqual(run.status, "COMPLETED")
+        self.assertGreater(run.iterations, 25)
+
+        tasks = self.db.scalars(
+            select(InvestigationTaskRecord).order_by(InvestigationTaskRecord.id)
+        ).all()
+        dyn_task = [t for t in tasks if t.thread_type == "DYNAMIC"][0]
+        self.assertIn(dyn_task.status, {"COMPLETED", "COMPLETED_QUALIFIED"})
+        # No task dispatched twice
+        self.assertEqual(len(llm.executed_tasks), len(set(llm.executed_tasks)))
+        # Infinite loop prevented by _MAX_DYNAMIC_DISPATCH_ROUNDS
+        self.assertLessEqual(llm.dynamic_spawns, _MAX_DYNAMIC_DISPATCH_ROUNDS)
+
+    def test_13_supporting_evidence_references_validation_and_dossier_section2(self):
+        """Regression test: valid refs persist & render in Dossier Section 2; missing/invalid refs are rejected."""
+        from agents.verification.tools.persistence_tools import register_persistence_tools
+        from agents.verification.tools.registry import VerificationToolContext, VerificationToolRegistry
+        from app.db.models import VerificationRunRecord
+        from app.graph.read_only import ReadOnlyEvidenceGraphReader
+        from app.services.dossier import DossierGeneratorService
+
+        run = VerificationRunRecord(
+            verification_id="ver_refs",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            graph_version="v1",
+            status="RUNNING",
+        )
+        self.db.add(run)
+        self.db.flush()
+
+        audit = VerificationAuditService(self.db)
+        task = audit.create_task(
+            verification_id="ver_refs",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            thread_id="revenue_thread",
+            thread_type="REVENUE",
+            target_entities=["txn_1"],
+            objective="Verify revenue",
+            reason="Test refs",
+            priority="HIGH",
+            dependencies=[],
+            graph_version="v1",
+        )
+
+        registry = VerificationToolRegistry()
+        register_persistence_tools(registry)
+        ctx = VerificationToolContext(
+            verification_id="ver_refs",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            graph_version="v1",
+            db=self.db,
+            graph_reader=ReadOnlyEvidenceGraphReader(self.neo4j),
+            audit_service=audit,
+            thread_id="revenue_thread",
+        )
+
+        # 1. Missing supporting_evidence_references -> rejected
+        missing_res = registry.execute(
+            ctx=ctx,
+            tool_name="record_investigation_finding",
+            raw_args={
+                "business_id": "biz_dc",
+                "graph_version": "v1",
+                "investigation_task_id": task.task_id,
+                "claim_references": ["INV-1"],
+                "supporting_evidence_references": [],
+                "evidence_strength": "THIRD_PARTY_CORROBORATED",
+                "validity_assessment": "Valid.",
+                "consistency_assessment": "Consistent.",
+                "integrity_assessment": "NONE",
+                "finding_status": "VERIFIED",
+                "reasoning_summary": "Test missing refs.",
+            },
+            iteration=1,
+        )
+        self.assertIn("error", missing_res)
+
+        # 2. Invalid/non-existent graph reference -> rejected, claim_references not copied
+        invalid_res = registry.execute(
+            ctx=ctx,
+            tool_name="record_investigation_finding",
+            raw_args={
+                "business_id": "biz_dc",
+                "graph_version": "v1",
+                "investigation_task_id": task.task_id,
+                "claim_references": ["INV-1"],
+                "supporting_evidence_references": ["NON_EXISTENT_NODE"],
+                "evidence_strength": "THIRD_PARTY_CORROBORATED",
+                "validity_assessment": "Valid.",
+                "consistency_assessment": "Consistent.",
+                "integrity_assessment": "NONE",
+                "finding_status": "VERIFIED",
+                "reasoning_summary": "Test invalid refs.",
+            },
+            iteration=2,
+        )
+        self.assertIn("error", invalid_res)
+        self.assertIn("NON_EXISTENT_NODE", invalid_res["error"])
+
+        # 3. Valid graph reference -> persisted separately from claim_references & shown in Dossier Section 2
+        valid_res = registry.execute(
+            ctx=ctx,
+            tool_name="record_investigation_finding",
+            raw_args={
+                "business_id": "biz_dc",
+                "graph_version": "v1",
+                "investigation_task_id": task.task_id,
+                "claim_references": ["INV-1"],
+                "supporting_evidence_references": ["txn_1"],
+                "evidence_strength": "THIRD_PARTY_CORROBORATED",
+                "validity_assessment": "Valid.",
+                "consistency_assessment": "Consistent.",
+                "integrity_assessment": "NONE",
+                "finding_status": "VERIFIED",
+                "reasoning_summary": "Verified with txn_1.",
+            },
+            iteration=3,
+        )
+        self.assertNotIn("error", valid_res)
+
+        finding = self.db.scalar(
+            select(InvestigationFindingRecord).where(
+                InvestigationFindingRecord.finding_id == valid_res["finding_id"]
+            )
+        )
+        self.assertEqual(finding.claim_references_csv, "INV-1")
+        self.assertEqual(finding.supporting_evidence_refs_csv, "txn_1")
+
+        dossier = DossierGeneratorService(self.db).generate_and_persist(
+            verification_id="ver_refs",
+            graph_version="v1",
+        )
+        self.assertIn("Refs: txn_1", dossier.section_2_verified_evidence)
+
+    def test_14_duplicate_task_prevention_vs_distinct_scope(self):
+        """Prevent duplicate self-spawning for active/completed thread+scope while allowing distinct scopes."""
+        from app.db.models import VerificationRunRecord
+
+        run = VerificationRunRecord(
+            verification_id="ver_dup_guard",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            graph_version="v1",
+            status="RUNNING",
+        )
+        self.db.add(run)
+        self.db.flush()
+
+        audit = VerificationAuditService(self.db)
+        initial = audit.create_task(
+            verification_id="ver_dup_guard",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            thread_id="orders_thread",
+            thread_type="ORDERS",
+            target_entities=["ORD-1"],
+            objective="Investigate order lifecycle.",
+            reason="Initial plan",
+            priority="HIGH",
+            dependencies=[],
+            graph_version="v1",
+        )
+
+        # 1. Same thread & empty/overlapping scope while PENDING -> returns existing task
+        dup_pending = audit.create_task(
+            verification_id="ver_dup_guard",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            thread_id="orders_thread",
+            thread_type="orders_thread",
+            target_entities=[],
+            objective="Investigate order lifecycle for ORD-1",
+            reason="Self-spawn duplicate",
+            priority="HIGH",
+            dependencies=[],
+            graph_version="v1",
+        )
+        self.assertEqual(dup_pending.task_id, initial.task_id)
+
+        # 2. Mark completed -> same thread & overlapping scope still deduplicated
+        audit.update_task_status(
+            business_id="biz_dc",
+            task_id=initial.task_id,
+            status="COMPLETED_QUALIFIED",
+            outcome_summary="Done",
+        )
+        dup_completed = audit.create_task(
+            verification_id="ver_dup_guard",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            thread_id="orders_thread",
+            thread_type="ORDERS",
+            target_entities=["ORD-1"],
+            objective="Re-check ORD-1",
+            reason="Duplicate after completion",
+            priority="MEDIUM",
+            dependencies=[],
+            graph_version="v1",
+        )
+        self.assertEqual(dup_completed.task_id, initial.task_id)
+
+        # 3. Distinct scope (new target entity ORD-2) -> creates new PENDING task eligible for dispatch
+        distinct_scope = audit.create_task(
+            verification_id="ver_dup_guard",
+            workflow_id="wf_dc",
+            business_id="biz_dc",
+            thread_id="orders_thread",
+            thread_type="ORDERS",
+            target_entities=["ORD-2"],
+            objective="Investigate newly discovered order ORD-2",
+            reason="New entity discovered",
+            priority="HIGH",
+            dependencies=[],
+            graph_version="v1",
+        )
+        self.assertNotEqual(distinct_scope.task_id, initial.task_id)
+        self.assertEqual(distinct_scope.status, "PENDING")
 
 
 if __name__ == "__main__":

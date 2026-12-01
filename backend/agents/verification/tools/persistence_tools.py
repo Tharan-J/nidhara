@@ -9,7 +9,7 @@ from agents.verification.tools.registry import (
     VerificationToolSpec,
 )
 from agents.evidence.tools.registry import ToolPermission
-from app.core.exceptions import BusinessScopeViolationError
+from app.core.exceptions import BusinessScopeViolationError, ToolExecutionError
 from app.schemas.verification import (
     ConflictResolutionStatus,
     ConflictType,
@@ -50,8 +50,18 @@ class RecordInvestigationFindingInput(BaseModel):
     business_id: str
     graph_version: str
     investigation_task_id: str = Field(..., min_length=1)
-    claim_references: list[str] = Field(default_factory=list)
-    supporting_evidence_references: list[str] = Field(default_factory=list)
+    claim_references: list[str] = Field(
+        default_factory=list,
+        description="Business claim, order, or invoice identifiers evaluated by this finding.",
+    )
+    supporting_evidence_references: list[str] = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Required non-empty list of valid evidence graph node_id or relationship_id "
+            "references that directly support this finding."
+        ),
+    )
     evidence_strength: EvidenceStrength
     validity_assessment: str = Field(..., min_length=1)
     consistency_assessment: str = Field(..., min_length=1)
@@ -113,12 +123,15 @@ def _create_investigation_task(
     ctx: VerificationToolContext, args: CreateInvestigationTaskInput
 ) -> dict[str, Any]:
     _assert_business(ctx, args.business_id)
+    norm_key = ctx.audit_service._normalize_thread_key(args.investigation_thread)
+    target_thread_id = f"{norm_key.lower()}_thread" if norm_key else ctx.thread_id
+    target_thread_type = norm_key or args.investigation_thread
     task = ctx.audit_service.create_task(
         verification_id=ctx.verification_id,
         workflow_id=ctx.workflow_id,
         business_id=ctx.business_id,
-        thread_id=ctx.thread_id,
-        thread_type=args.investigation_thread,
+        thread_id=target_thread_id,
+        thread_type=target_thread_type,
         target_entities=args.target_entities,
         objective=args.objective,
         reason=args.reason,
@@ -155,6 +168,42 @@ def _record_investigation_finding(
     ctx: VerificationToolContext, args: RecordInvestigationFindingInput
 ) -> dict[str, Any]:
     _assert_business(ctx, args.business_id)
+    cleaned_refs = list(
+        dict.fromkeys(r.strip() for r in args.supporting_evidence_references if r and r.strip())
+    )
+    if not cleaned_refs:
+        raise ToolExecutionError(
+            "supporting_evidence_references must contain at least one valid evidence graph node_id or relationship_id."
+        )
+
+    if hasattr(ctx.graph_reader, "verify_reference_ids"):
+        valid_refs = ctx.graph_reader.verify_reference_ids(
+            business_id=ctx.business_id,
+            graph_version=ctx.graph_version,
+            reference_ids=cleaned_refs,
+        )
+    else:
+        valid_refs = set()
+        for ref_id in cleaned_refs:
+            if ref_id in ctx.visited_nodes or ref_id in ctx.visited_relationships:
+                valid_refs.add(ref_id)
+                continue
+            try:
+                ctx.graph_reader.get_node_details(
+                    business_id=ctx.business_id,
+                    graph_version=ctx.graph_version,
+                    node_id=ref_id,
+                )
+                valid_refs.add(ref_id)
+            except Exception:
+                pass
+
+    invalid_refs = [r for r in cleaned_refs if r not in valid_refs]
+    if invalid_refs:
+        raise ToolExecutionError(
+            f"Invalid supporting_evidence_references not found in evidence graph '{ctx.graph_version}': {invalid_refs}"
+        )
+
     finding = ctx.audit_service.record_finding(
         verification_id=ctx.verification_id,
         workflow_id=ctx.workflow_id,
@@ -162,7 +211,7 @@ def _record_investigation_finding(
         task_id=args.investigation_task_id,
         thread_id=ctx.thread_id,
         claim_references=args.claim_references,
-        supporting_evidence_refs=args.supporting_evidence_references,
+        supporting_evidence_refs=cleaned_refs,
         evidence_strength=args.evidence_strength.value,
         validity_assessment=args.validity_assessment,
         consistency_assessment=args.consistency_assessment,
@@ -175,6 +224,7 @@ def _record_investigation_finding(
     return {
         "finding_id": finding.finding_id,
         "task_id": finding.task_id,
+        "supporting_evidence_refs_csv": finding.supporting_evidence_refs_csv,
         "finding_status": finding.finding_status,
         "evidence_strength": finding.evidence_strength,
         "integrity_assessment": finding.integrity_assessment,
@@ -314,7 +364,11 @@ def register_persistence_tools(registry: VerificationToolRegistry) -> None:
     registry.register(
         VerificationToolSpec(
             name="record_investigation_finding",
-            description="Record a structured verification finding with evidence strength, validity, consistency, integrity assessments, and limitations.",
+            description=(
+                "Record a structured verification finding with required valid supporting_evidence_references "
+                "(existing graph node_id/relationship_id values), claim_references, evidence strength, "
+                "validity, consistency, integrity assessments, and limitations."
+            ),
             permission=ToolPermission.HANDOFF,
             input_model=RecordInvestigationFindingInput,
             handler=_record_investigation_finding,
