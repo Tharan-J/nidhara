@@ -1,0 +1,24 @@
+{
+  "scenario_id": "S12",
+  "level": 4,
+  "title": "Compound Investigation",
+  "economic_events": {
+    "settled_order_1": "50000.00",
+    "pearl_traders_receipt": "19500.00",
+    "pearl_traders_invoice_mismatch": "2500.00",
+    "supplier_expense": "16000.00",
+    "related_party_transfer": "10000.00",
+    "duplicate_unidentified_pair": [
+      "S12-TXN-UNK1",
+      "S12-TXN-UNK2"
+    ]
+  },
+  "expected_findings": [
+    "ORD-S12-1 / INV-S12-1 (50,000) is fully settled across S12-TXN-ADV (20k) + S12-TXN-BAL (30k) and corroborated by delivery challan.",
+    "S12-TXN-C2 (19,500) vs INV-S12-2 (22,000) has a 2,500 discrepancy.",
+    "S12-TXN-REL (10,000) is a related-party transfer, not operating revenue.",
+    "S12-TXN-UNK1 / S12-TXN-UNK2 share UPI-UNK-12 (duplicate) and lack sender."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": true
+}

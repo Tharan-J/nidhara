@@ -1,0 +1,17 @@
+{
+  "scenario_id": "S08",
+  "level": 3,
+  "title": "Similar Customers and Payment-to-Invoice Mapping",
+  "economic_events": {
+    "correct_mappings": {
+      "S08-TXN-1": "S08-INV-102",
+      "S08-TXN-2": "S08-INV-101"
+    }
+  },
+  "expected_findings": [
+    "S08-TXN-1 settles S08-INV-102 (Metro Buildcon) and S08-TXN-2 settles S08-INV-101 (Metro Builders).",
+    "Similar names and identical amounts (14,000) must not cause cross-mapping."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": false
+}

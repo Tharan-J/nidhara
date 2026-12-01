@@ -1,0 +1,426 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s01",
+    "package_id": "pkg_s01",
+    "business_id": "biz_s01",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s01",
+    "legal_name": "Kaveri Tailoring Works",
+    "trade_name": "Kaveri Tailoring Works",
+    "owner_name": "Meenakshi Sundaram",
+    "business_type": "Sole Proprietorship",
+    "industry": "Tailoring & Garment Stitching",
+    "location": "Madurai, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": [
+      {
+        "source_id": "src_s01_owner",
+        "record_id": "biz_s01",
+        "document_id": null,
+        "field_path": null,
+        "page_or_section": null,
+        "source_origin": "OWNER_DECLARED",
+        "is_authenticated": false
+      }
+    ]
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S01-DOC-ORD-1",
+      "document_type": "customer_order",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "order_reference": "ORD-S01-1",
+        "customer": "Arjun Textiles",
+        "amount": "15000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s01/ord_001.pdf",
+      "pages": {
+        "page_1": "Order ORD-S01-1 | Arjun Textiles | 50 uniform sets | Total INR 15,000 | 2026-10-02"
+      }
+    },
+    {
+      "document_id": "S01-DOC-INV-1",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S01-1",
+        "order_reference": "ORD-S01-1",
+        "amount": "15000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s01/inv_001.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S01-1 | Ref ORD-S01-1 | Arjun Textiles | INR 15,000 | 2026-10-08"
+      }
+    },
+    {
+      "document_id": "S01-DOC-DEL-1",
+      "document_type": "delivery_challan",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "order_reference": "ORD-S01-1",
+        "delivered_qty": 50,
+        "signed_by": "Arjun Textiles"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s01/del_001.pdf",
+      "pages": {
+        "page_1": "Delivery Challan DC-101 | 50 uniform sets delivered and signed by Arjun Textiles on 2026-10-08"
+      }
+    },
+    {
+      "document_id": "S01-DOC-SUP-1",
+      "document_type": "supplier_bill",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "supplier": "Madura Fabrics",
+        "amount": "4000.00",
+        "items": "Cotton suiting & thread"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s01/fab_bill.pdf",
+      "pages": {
+        "page_1": "Bill MF-204 | Madura Fabrics | Fabric & thread INR 4,000 | 2026-10-03"
+      }
+    },
+    {
+      "document_id": "S01-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s01/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "2026-10-03 DEBIT 4000 Madura Fabrics | 2026-10-09 CR 10000 Arjun Textiles | 2026-10-14 CR 5000 Arjun Textiles | 2026-10-18 DEBIT 1200 TANGEDCO | 2026-10-20 DEBIT 3500 Shop Rent"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S01-ORD-1",
+      "record_type": "order",
+      "direction": "unknown",
+      "amount": "15000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-02T10:00:00Z",
+      "counterparty_name": "Arjun Textiles",
+      "counterparty_entity_id": "S01-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": "ORD-S01-1",
+      "payment_method": null,
+      "description": null,
+      "document_id": "S01-DOC-ORD-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/ord_001.pdf",
+          "record_id": "S01-ORD-1",
+          "document_id": "S01-DOC-ORD-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "USER_UPLOADED_DOCUMENT",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S01-INV-1",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "15000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-08T10:00:00Z",
+      "counterparty_name": "Arjun Textiles",
+      "counterparty_entity_id": "S01-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S01-1",
+      "order_reference": "ORD-S01-1",
+      "payment_method": null,
+      "description": null,
+      "document_id": "S01-DOC-INV-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/inv_001.pdf",
+          "record_id": "S01-INV-1",
+          "document_id": "S01-DOC-INV-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "USER_UPLOADED_DOCUMENT",
+          "is_authenticated": false
+        },
+        {
+          "source_id": "uploads/s01/ord_001.pdf",
+          "record_id": "S01-ORD-1",
+          "document_id": "S01-DOC-ORD-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "USER_UPLOADED_DOCUMENT",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S01-TXN-IN-1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "10000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-09T10:00:00Z",
+      "counterparty_name": "Arjun Textiles",
+      "counterparty_entity_id": "S01-ENT-CUST",
+      "reference_number": "UPI-S01-101",
+      "invoice_number": "INV-S01-1",
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Part payment for INV-S01-1",
+      "document_id": "S01-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/bank_oct2026.pdf",
+          "record_id": "S01-TXN-IN-1",
+          "document_id": "S01-DOC-BANK-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S01-TXN-IN-2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "5000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-14T10:00:00Z",
+      "counterparty_name": "Arjun Textiles",
+      "counterparty_entity_id": "S01-ENT-CUST",
+      "reference_number": "UPI-S01-102",
+      "invoice_number": "INV-S01-1",
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Balance payment for INV-S01-1",
+      "document_id": "S01-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/bank_oct2026.pdf",
+          "record_id": "S01-TXN-IN-2",
+          "document_id": "S01-DOC-BANK-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S01-TXN-OUT-1",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "4000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-03T10:00:00Z",
+      "counterparty_name": "Madura Fabrics",
+      "counterparty_entity_id": "S01-ENT-SUP1",
+      "reference_number": "UPI-S01-201",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Fabric and thread purchase",
+      "document_id": "S01-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/bank_oct2026.pdf",
+          "record_id": "S01-TXN-OUT-1",
+          "document_id": "S01-DOC-BANK-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        },
+        {
+          "source_id": "uploads/s01/fab_bill.pdf",
+          "record_id": "S01-TXN-OUT-1",
+          "document_id": "S01-DOC-SUP-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "USER_UPLOADED_DOCUMENT",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S01-TXN-OUT-2",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "1200.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-18T10:00:00Z",
+      "counterparty_name": "TANGEDCO",
+      "counterparty_entity_id": "S01-ENT-UTIL",
+      "reference_number": "BBPS-S01-202",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Shop electricity bill",
+      "document_id": "S01-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/bank_oct2026.pdf",
+          "record_id": "S01-TXN-OUT-2",
+          "document_id": "S01-DOC-BANK-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S01-TXN-OUT-3",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "3500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-20T10:00:00Z",
+      "counterparty_name": "Murugan Estates",
+      "counterparty_entity_id": "S01-ENT-LAND",
+      "reference_number": "NEFT-S01-203",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Monthly workshop rent",
+      "document_id": "S01-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s01/bank_oct2026.pdf",
+          "record_id": "S01-TXN-OUT-3",
+          "document_id": "S01-DOC-BANK-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S01-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Kaveri Tailoring Works",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "OWNER_DECLARED",
+      "source_references": []
+    },
+    {
+      "entity_id": "S01-ENT-CUST",
+      "entity_type": "Counterparty",
+      "name": "Arjun Textiles",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "source_references": []
+    },
+    {
+      "entity_id": "S01-ENT-SUP1",
+      "entity_type": "Counterparty",
+      "name": "Madura Fabrics",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "supplier",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "source_references": []
+    },
+    {
+      "entity_id": "S01-ENT-UTIL",
+      "entity_type": "Counterparty",
+      "name": "TANGEDCO",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "utility",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "source_references": []
+    },
+    {
+      "entity_id": "S01-ENT-LAND",
+      "entity_type": "Counterparty",
+      "name": "Murugan Estates",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "landlord",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}

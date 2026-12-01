@@ -1,0 +1,199 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s06",
+    "package_id": "pkg_s06",
+    "business_id": "biz_s06",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s06",
+    "legal_name": "Bala Hardware & Tools",
+    "trade_name": "Bala Hardware & Tools",
+    "owner_name": "Balasubramanian K",
+    "business_type": "Sole Proprietorship",
+    "industry": "Local Hardware Trading",
+    "location": "Trichy, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S06-DOC-REG-1",
+      "document_type": "handwritten_sales_register",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "legibility": "partial",
+        "missing_dates": true
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s06/handwritten_oct.jpg",
+      "pages": {
+        "page_1": "Line 1: Cash sale Sri Murugan / Murugan Contr INR 4500 (date illegible) | Line 2: Partial cash receipt INR 3000 (name missing, no bill ref)"
+      }
+    },
+    {
+      "document_id": "S06-DOC-SUP-1",
+      "document_type": "supplier_statement",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "supplier": "Trichy Pipes & Fittings",
+        "billed_total": "11000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s06/trichy_pipes_stmt.pdf",
+      "pages": {
+        "page_1": "Trichy Pipes Statement: Invoice TP-91 INR 11,000 on 2026-10-06; Cash paid INR 6,000 on 2026-10-10; Balance INR 5,000"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S06-RCPT-1",
+      "record_type": "receipt",
+      "direction": "credit",
+      "amount": "4500.00",
+      "currency": "INR",
+      "transaction_date": null,
+      "counterparty_name": "Sri Murugan",
+      "counterparty_entity_id": "S06-ENT-CUST1",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "CASH",
+      "description": "Handwritten cash sale (date illegible)",
+      "document_id": "S06-DOC-REG-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S06-RCPT-2",
+      "record_type": "receipt",
+      "direction": "credit",
+      "amount": "3000.00",
+      "currency": "INR",
+      "transaction_date": null,
+      "counterparty_name": null,
+      "counterparty_entity_id": null,
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "CASH",
+      "description": "Partial cash receipt without customer name or invoice ref",
+      "document_id": "S06-DOC-REG-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S06-INV-SUP",
+      "record_type": "invoice",
+      "direction": "debit",
+      "amount": "11000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-06T10:00:00Z",
+      "counterparty_name": "Trichy Pipes & Fittings",
+      "counterparty_entity_id": "S06-ENT-SUP",
+      "reference_number": null,
+      "invoice_number": "TP-91",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S06-DOC-SUP-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S06-TXN-SUP",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "6000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-10T10:00:00Z",
+      "counterparty_name": "Trichy Pipes & Fittings",
+      "counterparty_entity_id": "S06-ENT-SUP",
+      "reference_number": null,
+      "invoice_number": "TP-91",
+      "order_reference": null,
+      "payment_method": "CASH",
+      "description": "Partial payment on TP-91",
+      "document_id": "S06-DOC-SUP-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S06-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Bala Hardware & Tools",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S06-ENT-CUST1",
+      "entity_type": "Counterparty",
+      "name": "Sri Murugan",
+      "aliases": [
+        "Murugan Contr"
+      ],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S06-ENT-SUP",
+      "entity_type": "Counterparty",
+      "name": "Trichy Pipes & Fittings",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "supplier",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": [
+    {
+      "item_id": "S06-UNRES-1",
+      "description": "Handwritten cash entries lack dates and S06-RCPT-2 lacks customer name.",
+      "affected_record_ids": [
+        "S06-RCPT-1",
+        "S06-RCPT-2"
+      ],
+      "reason": "Informal handwritten bookkeeping"
+    }
+  ]
+}

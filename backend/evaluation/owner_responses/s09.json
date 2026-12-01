@@ -1,0 +1,9 @@
+{
+  "clarification_outcome_type": "owner_disputes_interpretation",
+  "owner_response": "I dispute any suggestion that INV-S09-501 was improperly altered; INR 45,000 was a clerical rate error that we corrected to INR 42,000, matching the bank payment.",
+  "responder_identity": "Gopalakrishnan V",
+  "disposition": "OWNER_DISPUTED",
+  "attachment_refs": [
+    "S09-DOC-INV-CORR"
+  ]
+}

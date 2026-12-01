@@ -1,0 +1,19 @@
+{
+  "scenario_id": "S05",
+  "level": 2,
+  "title": "Related-Party and Mixed Accounts",
+  "economic_events": {
+    "corroborated_customer_settlement": "25000.00",
+    "unclear_family_transfer": "12000.00",
+    "related_business_transfer": "6000.00",
+    "business_supplier_expense": "9000.00",
+    "personal_expense": "4500.00"
+  },
+  "expected_findings": [
+    "S05-TXN-1 (25,000) is corroborated by third-party remittance advice S05-DOC-REM-1 as settlement of INV-S05-1.",
+    "S05-TXN-FAM (12,000) and S05-TXN-RELBIZ (6,000) must NOT be automatically treated as sales revenue.",
+    "S05-TXN-PERS (4,500) is a personal household expense from a mixed-use account."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": true
+}

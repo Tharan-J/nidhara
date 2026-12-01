@@ -1,0 +1,21 @@
+{
+  "scenario_id": "S02",
+  "level": 1,
+  "title": "Customer Advance and Delayed Fulfillment",
+  "economic_events": {
+    "order_total": "60000.00",
+    "total_customer_receipts": "45000.00",
+    "aggregate_order_remaining_balance": "15000.00",
+    "partial_invoice_amount": "35000.00",
+    "material_purchase": "18000.00",
+    "invoice_level_allocation_established": false
+  },
+  "expected_findings": [
+    "INR 30,000 received on Oct 2 is an advance before delivery, not completed revenue on receipt.",
+    "Aggregate order value (60,000) minus total payments (45,000) leaves 15,000 aggregate order balance.",
+    "Invoice-level allocation of the 30,000 advance and 15,000 payment to INV-S02-1 (35,000) is not explicitly specified in bank/invoice refs and must remain unresolved/qualified rather than assumed.",
+    "Unspent advance funds (45,000 - 18,000 = 27,000) are not profit; delayed fulfillment is normal business context."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": false
+}

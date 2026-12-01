@@ -1,0 +1,209 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s07",
+    "package_id": "pkg_s07",
+    "business_id": "biz_s07",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s07",
+    "legal_name": "Cauvery Wholesale Spices",
+    "trade_name": "Cauvery Wholesale Spices",
+    "owner_name": "Anandhi Krishnan",
+    "business_type": "Proprietorship",
+    "industry": "Wholesale Spice Distribution",
+    "location": "Thanjavur, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S07-DOC-INV-1A",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S07-401",
+        "customer": "Deccan Mart",
+        "amount": "20000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s07/inv_401_scan1.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S07-401 | Deccan Mart | INR 20,000 | 2026-10-04"
+      }
+    },
+    {
+      "document_id": "S07-DOC-INV-1B",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S07-401",
+        "customer": "Deccan Mart",
+        "amount": "20000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s07/inv_401_reupload.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S07-401 | Deccan Mart | INR 20,000 | 2026-10-04 (duplicate scan)"
+      }
+    },
+    {
+      "document_id": "S07-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s07/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "2026-10-06 NEFT CR 12000 Deccan Mart REF:NEFT-401A | 2026-10-06 NEFT CR 12000 Deccan Mart REF:NEFT-401A (duplicate line) | 2026-10-12 NEFT CR 8000 Deccan Mart REF:NEFT-401B"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S07-INV-401A",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "20000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-04T10:00:00Z",
+      "counterparty_name": "Deccan Mart",
+      "counterparty_entity_id": "S07-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S07-401",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S07-DOC-INV-1A",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S07-INV-401B",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "20000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-04T10:00:00Z",
+      "counterparty_name": "Deccan Mart",
+      "counterparty_entity_id": "S07-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S07-401",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S07-DOC-INV-1B",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S07-TXN-1A",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "12000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-06T10:00:00Z",
+      "counterparty_name": "Deccan Mart",
+      "counterparty_entity_id": "S07-ENT-CUST",
+      "reference_number": "NEFT-401A",
+      "invoice_number": "INV-S07-401",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "First installment for INV-S07-401",
+      "document_id": "S07-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S07-TXN-1B",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "12000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-06T10:00:00Z",
+      "counterparty_name": "Deccan Mart",
+      "counterparty_entity_id": "S07-ENT-CUST",
+      "reference_number": "NEFT-401A",
+      "invoice_number": "INV-S07-401",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Repeated bank statement entry REF NEFT-401A",
+      "document_id": "S07-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S07-TXN-2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "8000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-12T10:00:00Z",
+      "counterparty_name": "Deccan Mart",
+      "counterparty_entity_id": "S07-ENT-CUST",
+      "reference_number": "NEFT-401B",
+      "invoice_number": "INV-S07-401",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Second installment for INV-S07-401",
+      "document_id": "S07-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S07-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Cauvery Wholesale Spices",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S07-ENT-CUST",
+      "entity_type": "Counterparty",
+      "name": "Deccan Mart",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}

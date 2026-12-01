@@ -1,0 +1,196 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s04",
+    "package_id": "pkg_s04",
+    "business_id": "biz_s04",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s04",
+    "legal_name": "Annapoorna Provision Store",
+    "trade_name": "Annapoorna Provision Store",
+    "owner_name": "Ramesh Babu",
+    "business_type": "Sole Proprietorship",
+    "industry": "Retail Groceries",
+    "location": "Salem, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S04-DOC-INV-1",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S04-1",
+        "customer": "Surya Catering",
+        "amount": "12000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s04/inv_12k.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S04-1 | Surya Catering | INR 12,000 | 2026-10-05"
+      }
+    },
+    {
+      "document_id": "S04-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s04/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "CR 12000 Surya Catering INV-S04-1 | CR 5000 Ramesh Babu Personal Transfer | CR 8000 UPI/99812201"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S04-INV-1",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "12000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-05T10:00:00Z",
+      "counterparty_name": "Surya Catering",
+      "counterparty_entity_id": "S04-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S04-1",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S04-DOC-INV-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S04-TXN-1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "12000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-06T10:00:00Z",
+      "counterparty_name": "Surya Catering",
+      "counterparty_entity_id": "S04-ENT-CUST",
+      "reference_number": "UPI-S04-1",
+      "invoice_number": "INV-S04-1",
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Settlement of INV-S04-1",
+      "document_id": "S04-DOC-BANK-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S04-TXN-OWN",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "5000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-09T10:00:00Z",
+      "counterparty_name": "Ramesh Babu",
+      "counterparty_entity_id": "S04-ENT-OWN",
+      "reference_number": "IMPS-OWN-1",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "IMPS",
+      "description": "Personal transfer from owner account",
+      "document_id": "S04-DOC-BANK-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S04-TXN-UNK",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "8000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-14T10:00:00Z",
+      "counterparty_name": null,
+      "counterparty_entity_id": null,
+      "reference_number": "UPI-99812201",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "UPI credit with no sender or invoice details",
+      "document_id": "S04-DOC-BANK-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S04-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Annapoorna Provision Store",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S04-ENT-CUST",
+      "entity_type": "Counterparty",
+      "name": "Surya Catering",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S04-ENT-OWN",
+      "entity_type": "Person",
+      "name": "Ramesh Babu",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "owner",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": [
+    {
+      "item_id": "S04-UNRES-1",
+      "description": "UPI credit S04-TXN-UNK (INR 8,000) has no identified sender or matching invoice.",
+      "affected_record_ids": [
+        "S04-TXN-UNK"
+      ],
+      "reason": "Limited bank statement description"
+    }
+  ]
+}

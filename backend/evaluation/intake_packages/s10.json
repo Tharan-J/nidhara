@@ -1,0 +1,222 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s10",
+    "package_id": "pkg_s10",
+    "business_id": "biz_s10",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s10",
+    "legal_name": "Marudham Agro Trading",
+    "trade_name": "Marudham Agro Trading",
+    "owner_name": "Senthil Kumar",
+    "business_type": "Proprietorship",
+    "industry": "Agricultural Commodities Trading",
+    "location": "Pollachi, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S10-DOC-INV-1",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S10-1",
+        "customer": "GreenMart Superstore",
+        "amount": "18000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s10/inv_legit.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S10-1 | GreenMart Superstore | INR 18,000 | 2026-10-05"
+      }
+    },
+    {
+      "document_id": "S10-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s10/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "Oct 6 CR 18000 GreenMart | Oct 10 DR 50000 Marudham Logistics (related) | Oct 11 CR 49500 Senthil Assoc (related) | Oct 12 DR 49000 Marudham Logistics"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S10-INV-1",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "18000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-05T10:00:00Z",
+      "counterparty_name": "GreenMart Superstore",
+      "counterparty_entity_id": "S10-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S10-1",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S10-DOC-INV-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S10-TXN-LEGIT",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "18000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-06T10:00:00Z",
+      "counterparty_name": "GreenMart Superstore",
+      "counterparty_entity_id": "S10-ENT-CUST",
+      "reference_number": "NEFT-S10-GM",
+      "invoice_number": "INV-S10-1",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Settlement of INV-S10-1",
+      "document_id": "S10-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S10-TXN-CIRC-OUT1",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "50000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-10T10:00:00Z",
+      "counterparty_name": "Marudham Logistics",
+      "counterparty_entity_id": "S10-ENT-REL1",
+      "reference_number": "RTGS-S10-1",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "RTGS",
+      "description": "Transfer to related entity",
+      "document_id": "S10-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S10-TXN-CIRC-IN1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "49500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-11T10:00:00Z",
+      "counterparty_name": "Senthil Associates",
+      "counterparty_entity_id": "S10-ENT-REL2",
+      "reference_number": "RTGS-S10-2",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "RTGS",
+      "description": "Return transfer from related associate",
+      "document_id": "S10-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S10-TXN-CIRC-OUT2",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "49000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-12T10:00:00Z",
+      "counterparty_name": "Marudham Logistics",
+      "counterparty_entity_id": "S10-ENT-REL1",
+      "reference_number": "RTGS-S10-3",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "RTGS",
+      "description": "Subsequent transfer to related entity",
+      "document_id": "S10-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S10-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Marudham Agro Trading",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S10-ENT-CUST",
+      "entity_type": "Counterparty",
+      "name": "GreenMart Superstore",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S10-ENT-REL1",
+      "entity_type": "Counterparty",
+      "name": "Marudham Logistics",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "related_entity",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S10-ENT-REL2",
+      "entity_type": "Counterparty",
+      "name": "Senthil Associates",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "related_entity",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}

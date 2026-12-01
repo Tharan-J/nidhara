@@ -1,0 +1,17 @@
+{
+  "scenario_id": "S04",
+  "level": 2,
+  "title": "Unidentified UPI Credits",
+  "economic_events": {
+    "confirmed_customer_revenue": "12000.00",
+    "owner_capital_transfer": "5000.00",
+    "unidentified_credit": "8000.00"
+  },
+  "expected_findings": [
+    "S04-TXN-OWN (5,000) is an owner transfer, not operating revenue.",
+    "S04-TXN-UNK (8,000) lacks supporting invoice/counterparty and must remain ambiguous/qualified even if owner gives an uncorroborated explanation.",
+    "No automatic fraud conclusion."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": true
+}

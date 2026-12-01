@@ -1,0 +1,204 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s08",
+    "package_id": "pkg_s08",
+    "business_id": "biz_s08",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s08",
+    "legal_name": "Kongu Electricals & Cables",
+    "trade_name": "Kongu Electricals & Cables",
+    "owner_name": "Prakash Mani",
+    "business_type": "Proprietorship",
+    "industry": "Electrical Trading",
+    "location": "Erode, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S08-DOC-INV-A",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S08-101",
+        "customer": "Metro Builders",
+        "amount": "14000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s08/inv_101.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S08-101 | Metro Builders | INR 14,000 | 2026-10-08"
+      }
+    },
+    {
+      "document_id": "S08-DOC-INV-B",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S08-102",
+        "customer": "Metro Buildcon",
+        "amount": "14000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s08/inv_102.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S08-102 | Metro Buildcon | INR 14,000 | 2026-10-09"
+      }
+    },
+    {
+      "document_id": "S08-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s08/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "2026-10-10 NEFT CR 14000 Metro Buildcon REF:NEFT-S08-102 (against INV-S08-102) | 2026-10-11 NEFT CR 14000 Metro Builders REF:NEFT-S08-101 (against INV-S08-101)"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S08-INV-101",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "14000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-08T10:00:00Z",
+      "counterparty_name": "Metro Builders",
+      "counterparty_entity_id": "S08-ENT-C1",
+      "reference_number": null,
+      "invoice_number": "INV-S08-101",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S08-DOC-INV-A",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S08-INV-102",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "14000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-09T10:00:00Z",
+      "counterparty_name": "Metro Buildcon",
+      "counterparty_entity_id": "S08-ENT-C2",
+      "reference_number": null,
+      "invoice_number": "INV-S08-102",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S08-DOC-INV-B",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S08-TXN-1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "14000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-10T10:00:00Z",
+      "counterparty_name": null,
+      "counterparty_entity_id": null,
+      "reference_number": "NEFT-S08-102",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "NEFT credit receipt",
+      "document_id": "S08-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S08-TXN-2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "14000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-11T10:00:00Z",
+      "counterparty_name": null,
+      "counterparty_entity_id": null,
+      "reference_number": "NEFT-S08-101",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "NEFT credit receipt",
+      "document_id": "S08-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S08-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Kongu Electricals & Cables",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S08-ENT-C1",
+      "entity_type": "Counterparty",
+      "name": "Metro Builders",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S08-ENT-C2",
+      "entity_type": "Counterparty",
+      "name": "Metro Buildcon",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}

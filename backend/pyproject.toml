@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nidhara-evidence-backend"
+version = "0.1.0"
+description = "Nidhara Evidence Agent Backend — Business Transaction Evidence Graph"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2.3",
+    "alembic>=1.14.0",
+    "neo4j>=5.26.0",
+    "langgraph>=0.2.50",
+    "google-genai>=1.0.0",
+    "structlog>=24.4.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*", "agents*"]

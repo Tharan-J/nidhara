@@ -1,0 +1,18 @@
+{
+  "scenario_id": "S06",
+  "level": 2,
+  "title": "Informal Bookkeeping",
+  "economic_events": {
+    "supplier_invoice_tp91": "11000.00",
+    "supplier_paid": "6000.00",
+    "supplier_balance": "5000.00",
+    "informal_cash_receipts": "7500.00"
+  },
+  "expected_findings": [
+    "Missing dates and customer names are documentation gaps, not financial contradictions or fraud.",
+    "Do not fabricate dates or counterparties for S06-RCPT-1 / S06-RCPT-2.",
+    "Supplier statement TP-91 (11,000 billed, 6,000 paid) is third-party confirmed (T2)."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": true
+}

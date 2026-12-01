@@ -1,0 +1,19 @@
+{
+  "scenario_id": "S09",
+  "level": 3,
+  "title": "Conflicting Source Records and Extraction Errors",
+  "economic_events": {
+    "bank_settled_amount": "42000.00",
+    "conflicting_invoice_amounts": [
+      "45000.00",
+      "42000.00"
+    ]
+  },
+  "expected_findings": [
+    "Conflict between S09-INV-501-OLD (45,000, Oct 5) and S09-INV-501-CORR (42,000, Oct 7) must be surfaced.",
+    "Bank payment S09-TXN-1 (42,000) aligns with the corrected invoice.",
+    "Preserve both original and corrected records."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": true
+}

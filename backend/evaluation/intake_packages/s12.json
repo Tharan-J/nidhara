@@ -1,0 +1,395 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s12",
+    "package_id": "pkg_s12",
+    "business_id": "biz_s12",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s12",
+    "legal_name": "Thamirabarani Engineering & Trade",
+    "trade_name": "Thamirabarani Engineering & Trade",
+    "owner_name": "Murugesan P",
+    "business_type": "Proprietorship",
+    "industry": "Light Engineering & Trading",
+    "location": "Tirunelveli, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S12-DOC-ORD-1",
+      "document_type": "customer_order",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "order_reference": "ORD-S12-1",
+        "amount": "50000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s12/ord_1.pdf",
+      "pages": {
+        "page_1": "Order ORD-S12-1 | Southern Infra | INR 50,000 | 2026-10-01"
+      }
+    },
+    {
+      "document_id": "S12-DOC-INV-1",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S12-1",
+        "order_reference": "ORD-S12-1",
+        "amount": "50000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s12/inv_1.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S12-1 | Southern Infra | INR 50,000 | 2026-10-10"
+      }
+    },
+    {
+      "document_id": "S12-DOC-DEL-1",
+      "document_type": "delivery_challan",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "order_reference": "ORD-S12-1",
+        "status": "delivered"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s12/del_1.pdf",
+      "pages": {
+        "page_1": "Delivery Challan DC-S12-1 | Southern Infra | Delivered 2026-10-10"
+      }
+    },
+    {
+      "document_id": "S12-DOC-INV-CONF",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S12-2",
+        "amount": "22000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s12/inv_2_conf.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S12-2 | Pearl Traders | INR 22,000 | 2026-10-12"
+      }
+    },
+    {
+      "document_id": "S12-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s12/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "Oct 2 CR 20000 Southern Infra ADV | Oct 11 CR 30000 Southern Infra BAL | Oct 13 CR 19500 Pearl Traders | Oct 14 DR 16000 Bharat Metals | Oct 16 CR 10000 Murugesan Brother | Oct 19 CR 7500 UPI-UNK-12 | Oct 19 CR 7500 UPI-UNK-12 (dup)"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S12-ORD-1",
+      "record_type": "order",
+      "direction": "unknown",
+      "amount": "50000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-01T10:00:00Z",
+      "counterparty_name": "Southern Infra",
+      "counterparty_entity_id": "S12-ENT-C1",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": "ORD-S12-1",
+      "payment_method": null,
+      "description": null,
+      "document_id": "S12-DOC-ORD-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-INV-1",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "50000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-10T10:00:00Z",
+      "counterparty_name": "Southern Infra",
+      "counterparty_entity_id": "S12-ENT-C1",
+      "reference_number": null,
+      "invoice_number": "INV-S12-1",
+      "order_reference": "ORD-S12-1",
+      "payment_method": null,
+      "description": null,
+      "document_id": "S12-DOC-INV-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-ADV",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "20000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-02T10:00:00Z",
+      "counterparty_name": "Southern Infra",
+      "counterparty_entity_id": "S12-ENT-C1",
+      "reference_number": "NEFT-S12-ADV",
+      "invoice_number": null,
+      "order_reference": "ORD-S12-1",
+      "payment_method": "NEFT",
+      "description": "Advance for ORD-S12-1",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-BAL",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "30000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-11T10:00:00Z",
+      "counterparty_name": "Southern Infra",
+      "counterparty_entity_id": "S12-ENT-C1",
+      "reference_number": "NEFT-S12-BAL",
+      "invoice_number": "INV-S12-1",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Balance settlement for INV-S12-1",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-INV-2",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "22000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-12T10:00:00Z",
+      "counterparty_name": "Pearl Traders",
+      "counterparty_entity_id": "S12-ENT-C2",
+      "reference_number": null,
+      "invoice_number": "INV-S12-2",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S12-DOC-INV-CONF",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-C2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "19500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-13T10:00:00Z",
+      "counterparty_name": "Pearl Traders",
+      "counterparty_entity_id": "S12-ENT-C2",
+      "reference_number": "NEFT-S12-C2",
+      "invoice_number": "INV-S12-2",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Payment from Pearl Traders (differs from INV-S12-2 amount 22,000)",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-SUP",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "16000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-14T10:00:00Z",
+      "counterparty_name": "Bharat Metals",
+      "counterparty_entity_id": "S12-ENT-SUP",
+      "reference_number": "NEFT-S12-SUP",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Raw material supplier purchase",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-REL",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "10000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-16T10:00:00Z",
+      "counterparty_name": "Aravind P",
+      "counterparty_entity_id": "S12-ENT-REL",
+      "reference_number": "IMPS-S12-REL",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "IMPS",
+      "description": "Transfer from owner brother",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-UNK1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "7500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-19T10:00:00Z",
+      "counterparty_name": null,
+      "counterparty_entity_id": null,
+      "reference_number": "UPI-UNK-12",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Unidentified UPI credit",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S12-TXN-UNK2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "7500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-19T10:00:00Z",
+      "counterparty_name": null,
+      "counterparty_entity_id": null,
+      "reference_number": "UPI-UNK-12",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Duplicate bank statement entry UPI-UNK-12",
+      "document_id": "S12-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S12-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Thamirabarani Engineering & Trade",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S12-ENT-C1",
+      "entity_type": "Counterparty",
+      "name": "Southern Infra",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S12-ENT-C2",
+      "entity_type": "Counterparty",
+      "name": "Pearl Traders",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S12-ENT-SUP",
+      "entity_type": "Counterparty",
+      "name": "Bharat Metals",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "supplier",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S12-ENT-REL",
+      "entity_type": "Person",
+      "name": "Aravind P",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "related_party",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": [
+    {
+      "item_id": "S12-UNRES-1",
+      "description": "UPI-UNK-12 (7,500) lacks sender and appears twice on Oct 19.",
+      "affected_record_ids": [
+        "S12-TXN-UNK1",
+        "S12-TXN-UNK2"
+      ],
+      "reason": "Missing sender and duplicate reference"
+    }
+  ]
+}

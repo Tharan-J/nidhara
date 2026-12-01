@@ -1,0 +1,20 @@
+{
+  "scenario_id": "S10",
+  "level": 4,
+  "title": "Circular Fund Movement",
+  "economic_events": {
+    "genuine_revenue": "18000.00",
+    "circular_transfers": [
+      "S10-TXN-CIRC-OUT1",
+      "S10-TXN-CIRC-IN1",
+      "S10-TXN-CIRC-OUT2"
+    ]
+  },
+  "expected_findings": [
+    "S10-TXN-LEGIT (18,000) is a genuine customer settlement for INV-S10-1.",
+    "S10-TXN-CIRC-OUT1 (50k) -> S10-TXN-CIRC-IN1 (49.5k) -> S10-TXN-CIRC-OUT2 (49k) exhibits circular related-account movement; must not be counted as operating turnover.",
+    "Flag material integrity/turnover-inflation concern while preserving legitimate alternative explanations (e.g. working capital rotation)."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": false
+}

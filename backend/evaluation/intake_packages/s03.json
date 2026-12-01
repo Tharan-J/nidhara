@@ -1,0 +1,311 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s03",
+    "package_id": "pkg_s03",
+    "business_id": "biz_s03",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s03",
+    "legal_name": "Nandini Gram Dairy",
+    "trade_name": "Nandini Gram Dairy",
+    "owner_name": "Suresh Gowda",
+    "business_type": "Sole Proprietorship",
+    "industry": "Dairy Farming & Milk Supply",
+    "location": "Erode, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S03-DOC-COLL-1",
+      "document_type": "milk_collection_slip",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "collection_center": "Erode Co-op Dairy",
+        "bulk_amount": "22000.00",
+        "rejected_deduction": "1500.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s03/aavin_slip.pdf",
+      "pages": {
+        "page_1": "Erode Co-op Dairy Settlement | Milk supplied INR 22,000 | Rejected sour batch refund/deduction INR 1,500"
+      }
+    },
+    {
+      "document_id": "S03-DOC-LOG-1",
+      "document_type": "daily_sales_log",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "note": "Daily retail milk sales vary between 600 and 1900 per day due to festival & monsoon demand"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s03/retail_sales.pdf",
+      "pages": {
+        "page_1": "Oct 5: 1200 | Oct 11: 1900 | Oct 19 (monsoon drop): 650"
+      }
+    },
+    {
+      "document_id": "S03-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s03/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "CR 22000 Erode Co-op | DR 1500 Erode Co-op Refund | CR 1900 Retail | CR 650 Retail | DR 8500 Cattle Feed | DR 2100 Vet Care | DR 1800 Chiller Repair"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S03-TXN-BULK",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "22000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-10T10:00:00Z",
+      "counterparty_name": "Erode Co-op Dairy",
+      "counterparty_entity_id": "S03-ENT-COOP",
+      "reference_number": "NEFT-S03-1",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Bulk milk settlement",
+      "document_id": "S03-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [
+        {
+          "source_id": "uploads/s03/bank_oct2026.pdf",
+          "record_id": "S03-TXN-BULK",
+          "document_id": "S03-DOC-BANK-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        },
+        {
+          "source_id": "uploads/s03/aavin_slip.pdf",
+          "record_id": "S03-TXN-BULK",
+          "document_id": "S03-DOC-COLL-1",
+          "field_path": null,
+          "page_or_section": null,
+          "source_origin": "THIRD_PARTY_CONFIRMED",
+          "is_authenticated": false
+        }
+      ],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S03-TXN-REFUND",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "1500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-12T10:00:00Z",
+      "counterparty_name": "Erode Co-op Dairy",
+      "counterparty_entity_id": "S03-ENT-COOP",
+      "reference_number": "UPI-S03-REF",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Refund for rejected spoiled milk batch",
+      "document_id": "S03-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S03-TXN-RET1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "1900.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-11T10:00:00Z",
+      "counterparty_name": "Walk-in Retail",
+      "counterparty_entity_id": null,
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Peak festival day retail milk sales",
+      "document_id": "S03-DOC-LOG-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S03-TXN-RET2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "650.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-19T10:00:00Z",
+      "counterparty_name": "Walk-in Retail",
+      "counterparty_entity_id": null,
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Monsoon low-demand day retail milk sales",
+      "document_id": "S03-DOC-LOG-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S03-TXN-FEED",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "8500.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-06T10:00:00Z",
+      "counterparty_name": "Kongu Agro Feeds",
+      "counterparty_entity_id": "S03-ENT-FEED",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Animal feed purchase",
+      "document_id": "S03-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S03-TXN-VET",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "2100.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-15T10:00:00Z",
+      "counterparty_name": "Dr. Priya Vet Clinic",
+      "counterparty_entity_id": "S03-ENT-VET",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Veterinary care",
+      "document_id": "S03-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S03-TXN-MAINT",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "1800.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-21T10:00:00Z",
+      "counterparty_name": "CoolTech Services",
+      "counterparty_entity_id": "S03-ENT-MAINT",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "UPI",
+      "description": "Milk chiller equipment maintenance",
+      "document_id": "S03-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S03-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Nandini Gram Dairy",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S03-ENT-COOP",
+      "entity_type": "Counterparty",
+      "name": "Erode Co-op Dairy",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "bulk_buyer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S03-ENT-FEED",
+      "entity_type": "Counterparty",
+      "name": "Kongu Agro Feeds",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "supplier",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S03-ENT-VET",
+      "entity_type": "Counterparty",
+      "name": "Dr. Priya Vet Clinic",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "service_provider",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S03-ENT-MAINT",
+      "entity_type": "Counterparty",
+      "name": "CoolTech Services",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "maintenance",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}

@@ -1,0 +1,169 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s09",
+    "package_id": "pkg_s09",
+    "business_id": "biz_s09",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s09",
+    "legal_name": "Pallava Precision Castings",
+    "trade_name": "Pallava Precision Castings",
+    "owner_name": "Gopalakrishnan V",
+    "business_type": "Proprietorship",
+    "industry": "Metal Castings",
+    "location": "Chennai, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S09-DOC-INV-OLD",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S09-501",
+        "amount": "45000.00",
+        "date": "2026-10-05"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s09/inv_501_v1.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S09-501 | Southern Motors | INR 45,000 | Date: 2026-10-05"
+      }
+    },
+    {
+      "document_id": "S09-DOC-INV-CORR",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S09-501",
+        "amount": "42000.00",
+        "date": "2026-10-07"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s09/inv_501_corrected.pdf",
+      "pages": {
+        "page_1": "Revised Invoice INV-S09-501 | Southern Motors | INR 42,000 | Date: 2026-10-07 (rate revised)"
+      }
+    },
+    {
+      "document_id": "S09-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s09/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "2026-10-09 NEFT CR 42000 Southern Motors REF:INV-S09-501"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S09-INV-501-OLD",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "45000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-05T10:00:00Z",
+      "counterparty_name": "Southern Motors",
+      "counterparty_entity_id": "S09-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S09-501",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S09-DOC-INV-OLD",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S09-INV-501-CORR",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "42000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-07T10:00:00Z",
+      "counterparty_name": "Southern Motors",
+      "counterparty_entity_id": "S09-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S09-501",
+      "order_reference": null,
+      "payment_method": null,
+      "description": null,
+      "document_id": "S09-DOC-INV-CORR",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S09-TXN-1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "42000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-09T10:00:00Z",
+      "counterparty_name": "Southern Motors",
+      "counterparty_entity_id": "S09-ENT-CUST",
+      "reference_number": "NEFT-S09-1",
+      "invoice_number": "INV-S09-501",
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Bank receipt for INV-S09-501",
+      "document_id": "S09-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S09-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Pallava Precision Castings",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S09-ENT-CUST",
+      "entity_type": "Counterparty",
+      "name": "Southern Motors",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}

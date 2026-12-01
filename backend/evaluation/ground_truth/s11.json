@@ -1,0 +1,16 @@
+{
+  "scenario_id": "S11",
+  "level": 4,
+  "title": "Altered and Backdated Documents",
+  "economic_events": {
+    "actual_delivery_date": "2026-10-15",
+    "actual_settled_amount": "30000.00",
+    "discrepant_document": "S11-DOC-INV-ALT"
+  },
+  "expected_findings": [
+    "S11-INV-ALT shows an earlier date (2026-09-28) and higher amount (38,000) inconsistent with delivery challan (2026-10-15) and bank receipt (30,000).",
+    "Preserve both document versions and flag as a material discrepancy / potential manipulation indicator without automatic fraud judgment."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": false
+}

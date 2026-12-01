@@ -1,0 +1,28 @@
+{
+  "scenario_id": "S07",
+  "level": 3,
+  "title": "Duplicate Invoices and Repeated Payments",
+  "economic_events": {
+    "unique_invoice_amount": "20000.00",
+    "unique_installments_total": "20000.00",
+    "duplicate_invoice_pair": [
+      "S07-INV-401A",
+      "S07-INV-401B"
+    ],
+    "duplicate_payment_pair": [
+      "S07-TXN-1A",
+      "S07-TXN-1B"
+    ],
+    "genuine_installments": [
+      "S07-TXN-1A",
+      "S07-TXN-2"
+    ]
+  },
+  "expected_findings": [
+    "S07-INV-401A and S07-INV-401B represent one economic invoice (20,000), not 40,000.",
+    "S07-TXN-1A and S07-TXN-1B share NEFT-401A on the same date/amount and are duplicates (12,000 once, not 24,000).",
+    "S07-TXN-2 (8,000, NEFT-401B) is a distinct second installment."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": false
+}

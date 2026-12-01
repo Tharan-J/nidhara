@@ -1,0 +1,16 @@
+{
+  "scenario_id": "S03",
+  "level": 1,
+  "title": "Seasonal Dairy Business",
+  "economic_events": {
+    "gross_inflows": "24550.00",
+    "refund_outflow": "1500.00",
+    "operating_expenses": "12400.00"
+  },
+  "expected_findings": [
+    "Daily retail variation (1900 vs 650) reflects seasonal/weather demand, not manipulation.",
+    "S03-TXN-REFUND (1,500) is a legitimate quality deduction/refund, not an unexplained expense."
+  ],
+  "injected_errors": [],
+  "owner_clarification_expected": false
+}

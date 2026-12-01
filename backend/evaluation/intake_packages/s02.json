@@ -1,0 +1,256 @@
+{
+  "metadata": {
+    "workflow_id": "wf_s02",
+    "package_id": "pkg_s02",
+    "business_id": "biz_s02",
+    "schema_version": "1.0.0",
+    "created_at": "2026-11-28T09:00:00Z",
+    "intake_agent_version": "1.0.0"
+  },
+  "business_profile": {
+    "business_id": "biz_s02",
+    "legal_name": "Sri Sakthi Fabrication Works",
+    "trade_name": "Sri Sakthi Fabrication Works",
+    "owner_name": "Karthik Raja",
+    "business_type": "Sole Proprietorship",
+    "industry": "Metal Fabrication",
+    "location": "Coimbatore, Tamil Nadu",
+    "registration_numbers": {},
+    "declared_attributes": {},
+    "source_references": []
+  },
+  "extracted_documents": [
+    {
+      "document_id": "S02-DOC-ORD-1",
+      "document_type": "customer_order",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "order_reference": "ORD-S02-1",
+        "amount": "60000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s02/ord_60k.pdf",
+      "pages": {
+        "page_1": "Order ORD-S02-1 | Horizon Builders | Steel trusses | Total INR 60,000 | 2026-10-01"
+      }
+    },
+    {
+      "document_id": "S02-DOC-DEL-1",
+      "document_type": "delivery_challan",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "order_reference": "ORD-S02-1",
+        "delivery_status": "partial",
+        "delivered_value": "35000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s02/partial_delivery.pdf",
+      "pages": {
+        "page_1": "Partial Delivery Challan | ORD-S02-1 | Batch 1 delivered (value INR 35,000) | Remaining pending | 2026-10-16"
+      }
+    },
+    {
+      "document_id": "S02-DOC-INV-1",
+      "document_type": "sales_invoice",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "invoice_number": "INV-S02-1",
+        "order_reference": "ORD-S02-1",
+        "amount": "35000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s02/inv_partial.pdf",
+      "pages": {
+        "page_1": "Invoice INV-S02-1 | Partial billing for ORD-S02-1 | INR 35,000 | 2026-10-16"
+      }
+    },
+    {
+      "document_id": "S02-DOC-SUP-1",
+      "document_type": "supplier_bill",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "supplier": "Kovai Steel Mart",
+        "amount": "18000.00"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s02/steel_bill.pdf",
+      "pages": {
+        "page_1": "Supplier Bill KSM-88 | Kovai Steel Mart | Structural steel INR 18,000 | 2026-10-04"
+      }
+    },
+    {
+      "document_id": "S02-DOC-BANK-1",
+      "document_type": "bank_statement_extract",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "authentication_provider": null,
+      "extracted_fields": {
+        "period": "2026-10-01 to 2026-10-31"
+      },
+      "extraction_metadata": {},
+      "original_source_ref": "uploads/s02/bank_oct2026.pdf",
+      "pages": {
+        "page_1": "2026-10-02 NEFT CR 30000 Horizon Builders REF:ADV-02 | 2026-10-04 NEFT DR 18000 Kovai Steel Mart | 2026-10-20 NEFT CR 15000 Horizon Builders REF:PAY-02B"
+      }
+    }
+  ],
+  "financial_records": [
+    {
+      "record_id": "S02-ORD-1",
+      "record_type": "order",
+      "direction": "unknown",
+      "amount": "60000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-01T10:00:00Z",
+      "counterparty_name": "Horizon Builders",
+      "counterparty_entity_id": "S02-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": null,
+      "order_reference": "ORD-S02-1",
+      "payment_method": null,
+      "description": null,
+      "document_id": "S02-DOC-ORD-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S02-TXN-IN-1",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "30000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-02T10:00:00Z",
+      "counterparty_name": "Horizon Builders",
+      "counterparty_entity_id": "S02-ENT-CUST",
+      "reference_number": "ADV-02",
+      "invoice_number": null,
+      "order_reference": "ORD-S02-1",
+      "payment_method": "NEFT",
+      "description": "Customer advance towards ORD-S02-1",
+      "document_id": "S02-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S02-TXN-OUT-1",
+      "record_type": "transaction",
+      "direction": "debit",
+      "amount": "18000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-04T10:00:00Z",
+      "counterparty_name": "Kovai Steel Mart",
+      "counterparty_entity_id": "S02-ENT-SUP",
+      "reference_number": "NEFT-S02-OUT1",
+      "invoice_number": null,
+      "order_reference": null,
+      "payment_method": "NEFT",
+      "description": "Raw material steel purchase",
+      "document_id": "S02-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S02-INV-1",
+      "record_type": "invoice",
+      "direction": "credit",
+      "amount": "35000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-16T10:00:00Z",
+      "counterparty_name": "Horizon Builders",
+      "counterparty_entity_id": "S02-ENT-CUST",
+      "reference_number": null,
+      "invoice_number": "INV-S02-1",
+      "order_reference": "ORD-S02-1",
+      "payment_method": null,
+      "description": null,
+      "document_id": "S02-DOC-INV-1",
+      "source_origin": "USER_UPLOADED_DOCUMENT",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    },
+    {
+      "record_id": "S02-TXN-IN-2",
+      "record_type": "transaction",
+      "direction": "credit",
+      "amount": "15000.00",
+      "currency": "INR",
+      "transaction_date": "2026-10-20T10:00:00Z",
+      "counterparty_name": "Horizon Builders",
+      "counterparty_entity_id": "S02-ENT-CUST",
+      "reference_number": "PAY-02B",
+      "invoice_number": null,
+      "order_reference": "ORD-S02-1",
+      "payment_method": "NEFT",
+      "description": "Additional payment from Horizon Builders",
+      "document_id": "S02-DOC-BANK-1",
+      "source_origin": "THIRD_PARTY_CONFIRMED",
+      "is_authenticated": false,
+      "source_references": [],
+      "raw_fields": {}
+    }
+  ],
+  "entities": [
+    {
+      "entity_id": "S02-ENT-BIZ",
+      "entity_type": "Business",
+      "name": "Sri Sakthi Fabrication Works",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "subject_business",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S02-ENT-CUST",
+      "entity_type": "Counterparty",
+      "name": "Horizon Builders",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "customer",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    },
+    {
+      "entity_id": "S02-ENT-SUP",
+      "entity_type": "Counterparty",
+      "name": "Kovai Steel Mart",
+      "aliases": [],
+      "phone": null,
+      "email": null,
+      "address": null,
+      "tax_id": null,
+      "upi_id": null,
+      "bank_account_hint": null,
+      "role": "supplier",
+      "source_origin": "UNKNOWN",
+      "source_references": []
+    }
+  ],
+  "clarifications": [],
+  "unresolved_items": []
+}
