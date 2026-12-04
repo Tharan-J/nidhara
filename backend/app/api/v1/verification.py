@@ -2,7 +2,7 @@
 
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from agents.verification.runtime import VerificationAgentRuntime
@@ -14,6 +14,7 @@ from app.core.exceptions import (
 )
 from app.db.models import (
     AgentMessageRecord,
+    ClarificationRequestRecord,
     CrossInvestigationConflictRecord,
     DossierVersionRecord,
     InvestigationDecisionRecord,
@@ -24,6 +25,7 @@ from app.db.models import (
 from app.db.session import SessionLocal, get_db
 from app.graph.client import Neo4jClient
 from app.llm.usage_tracker import LLMUsageTracker
+from app.orchestrator.verification_orchestrator import get_pending_clarification_ids
 from app.schemas.verification import (
     OwnerInterpretationApprovalRequest,
     StartVerificationRequest,
@@ -69,6 +71,13 @@ def _build_verification_response(
     ).all()
     usage = LLMUsageTracker(db).get_workflow_totals(run.workflow_id, agent_name="verification_agent")
 
+    pending_clar_ids = get_pending_clarification_ids(
+        db,
+        verification_id=run.verification_id,
+        workflow_id=run.workflow_id,
+    )
+    primary_clar_id = run.pending_clarification_id or (pending_clar_ids[0] if pending_clar_ids else None)
+
     return VerificationRunResponse(
         verification_id=run.verification_id,
         workflow_id=run.workflow_id,
@@ -77,7 +86,8 @@ def _build_verification_response(
         status=run.status,
         iterations=run.iterations,
         tool_calls_count=run.tool_calls_count,
-        pending_clarification_id=run.pending_clarification_id,
+        pending_clarification_id=primary_clar_id,
+        pending_clarification_ids=pending_clar_ids,
         dossier_version=run.active_dossier_version,
         error_message=run.error_message,
         tasks_count=len(tasks),
@@ -236,6 +246,53 @@ def get_verification_dossier(
         disclosure_included=dossier.disclosure_included,
         generated_at=dossier.generated_at,
     )
+
+
+@router.get("/runs/{verification_id}/clarifications")
+def list_verification_clarifications(
+    verification_id: str,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """List clarification requests scoped to this verification run and business."""
+    run = db.scalar(
+        select(VerificationRunRecord).where(
+            VerificationRunRecord.verification_id == verification_id
+        )
+    )
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Verification '{verification_id}' not found.",
+        )
+    rows = db.scalars(
+        select(ClarificationRequestRecord)
+        .where(
+            ClarificationRequestRecord.workflow_id == run.workflow_id,
+            ClarificationRequestRecord.business_id == run.business_id,
+            or_(
+                ClarificationRequestRecord.verification_id == verification_id,
+                ClarificationRequestRecord.verification_id.is_(None),
+            ),
+        )
+        .order_by(ClarificationRequestRecord.id)
+    ).all()
+    return {
+        "verification_id": verification_id,
+        "business_id": run.business_id,
+        "clarifications": [
+            {
+                "clarification_id": c.clarification_id,
+                "status": c.status,
+                "requested_by_agent": c.requested_by_agent,
+                "task_id": c.task_id,
+                "thread_id": c.thread_id,
+                "affected_record_ids": c.affected_record_ids_json,
+                "question_for_business_owner": c.question_for_business_owner,
+                "responded_at": c.responded_at.isoformat() if c.responded_at else None,
+            }
+            for c in rows
+        ],
+    }
 
 
 @router.get("/runs/{verification_id}/audit-trail")

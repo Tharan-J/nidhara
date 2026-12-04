@@ -1,7 +1,9 @@
 """Tools 17-24: Structured Investigation Persistence & Dossier Tools for Verification Agent."""
 
+import json
 from typing import Any
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from agents.verification.tools.registry import (
     VerificationToolContext,
@@ -10,6 +12,7 @@ from agents.verification.tools.registry import (
 )
 from agents.evidence.tools.registry import ToolPermission
 from app.core.exceptions import BusinessScopeViolationError, ToolExecutionError
+from app.db.models import ClarificationRequestRecord, InvestigationFindingRecord
 from app.schemas.verification import (
     ConflictResolutionStatus,
     ConflictType,
@@ -164,6 +167,483 @@ def _update_investigation_status(
     }
 
 
+def _norm_claim_variants(value: str) -> set[str]:
+    v = (value or "").strip().upper()
+    if not v:
+        return set()
+    return {v, v.replace("-NODE-", "-")}
+
+
+def _has_independent_corroboration_for_claims(
+    ctx: VerificationToolContext,
+    cleaned_refs: list[str],
+    affected_variants: set[str],
+) -> bool:
+    """Return True only if a T2/T3 graph node/relationship directly supports the affected claim(s)."""
+    if not hasattr(ctx.graph_reader, "get_node_details"):
+        return False
+    for ref in cleaned_refs:
+        try:
+            details = ctx.graph_reader.get_node_details(
+                business_id=ctx.business_id,
+                graph_version=ctx.graph_version,
+                node_id=ref,
+            )
+        except Exception:
+            details = None
+        if not isinstance(details, dict):
+            continue
+        node = details.get("node") if isinstance(details.get("node"), dict) else details
+        ev_class = str(node.get("evidence_classification") or "").strip().upper()
+        if ev_class not in {"T2", "T3"}:
+            continue
+        node_variants = _norm_claim_variants(str(node.get("node_id") or ref))
+        if node.get("record_id"):
+            node_variants |= _norm_claim_variants(str(node["record_id"]))
+        if node_variants & affected_variants:
+            return True
+        for rel in details.get("relationships") or []:
+            if not isinstance(rel, dict):
+                continue
+            if str(rel.get("uncertainty_status") or "").strip().upper() != "SUPPORTED":
+                continue
+            rel_targets = (
+                _norm_claim_variants(str(rel.get("target_node_id") or ""))
+                | _norm_claim_variants(str(rel.get("source_node_id") or ""))
+                | _norm_claim_variants(str(rel.get("other_node_id") or ""))
+            )
+            if rel_targets & affected_variants:
+                return True
+    return False
+
+
+def _enforce_owner_unavailable_finding_guard(
+    ctx: VerificationToolContext,
+    *,
+    claim_references: list[str],
+    cleaned_refs: list[str],
+    evidence_strength: EvidenceStrength,
+    finding_status: FindingStatus,
+    limitations: str,
+) -> tuple[str, str, str]:
+    """Prevent OWNER_UNAVAILABLE response provenance from overwriting unsupported claim strength."""
+    if getattr(ctx, "db", None) is None:
+        return evidence_strength.value, finding_status.value, limitations
+    if evidence_strength != EvidenceStrength.OWNER_STATEMENT:
+        return evidence_strength.value, finding_status.value, limitations
+
+    clars = list(
+        ctx.db.scalars(
+            select(ClarificationRequestRecord)
+            .where(ClarificationRequestRecord.verification_id == ctx.verification_id)
+            .order_by(ClarificationRequestRecord.id)
+        ).all()
+    )
+    unavailable_variants: set[str] = set()
+    resolved_variants: set[str] = set()
+    for clar in clars:
+        variants: set[str] = set()
+        for aid in clar.affected_record_ids_json or []:
+            variants |= _norm_claim_variants(str(aid))
+        if clar.status == "OWNER_UNAVAILABLE":
+            unavailable_variants |= variants
+        elif clar.status in {"OWNER_RESPONDED", "DOCUMENT_RECEIVED", "OWNER_CORRECTED"}:
+            resolved_variants |= variants
+
+    active_unavailable = unavailable_variants - resolved_variants
+    if not active_unavailable:
+        return evidence_strength.value, finding_status.value, limitations
+
+    finding_variants: set[str] = set()
+    for cid in claim_references + cleaned_refs:
+        finding_variants |= _norm_claim_variants(str(cid))
+
+    matched_affected = finding_variants & active_unavailable
+    if not matched_affected:
+        return evidence_strength.value, finding_status.value, limitations
+
+    if _has_independent_corroboration_for_claims(ctx, cleaned_refs, matched_affected):
+        return evidence_strength.value, finding_status.value, limitations
+
+    updated_limitations = limitations.strip()
+    if "independent corroboration: none" not in updated_limitations.lower():
+        note = "Independent corroboration: NONE (OWNER_UNAVAILABLE)."
+        updated_limitations = f"{updated_limitations} {note}".strip() if updated_limitations else note
+    enforced_status = (
+        FindingStatus.UNRESOLVED.value
+        if finding_status in {FindingStatus.QUALIFIED, FindingStatus.VERIFIED, FindingStatus.UNRESOLVED}
+        else finding_status.value
+    )
+    return EvidenceStrength.UNSUPPORTED.value, enforced_status, updated_limitations
+
+
+def _has_non_bank_independent_doc(
+    ctx: VerificationToolContext,
+    cleaned_refs: list[str],
+) -> bool:
+    """Return True if refs include or link to a T2/T3 non-bank corroborating document."""
+    if not hasattr(ctx.graph_reader, "get_node_details"):
+        return False
+    for ref in cleaned_refs:
+        try:
+            details = ctx.graph_reader.get_node_details(
+                business_id=ctx.business_id,
+                graph_version=ctx.graph_version,
+                node_id=ref,
+            )
+        except Exception:
+            details = None
+        if not isinstance(details, dict):
+            continue
+        node = details.get("node") if isinstance(details.get("node"), dict) else details
+        ev_class = str(node.get("evidence_classification") or "").strip().upper()
+        node_type = str(node.get("node_type") or "").strip()
+        doc_type = str(node.get("document_type") or "").strip().lower()
+        if node_type == "Document" and ev_class in {"T2", "T3"} and "bank_statement" not in doc_type:
+            return True
+    return False
+
+
+def _enforce_mixed_provenance_finding_guard(
+    ctx: VerificationToolContext,
+    *,
+    claim_references: list[str],
+    cleaned_refs: list[str],
+    evidence_strength: EvidenceStrength,
+    finding_status: FindingStatus,
+    integrity_assessment: IntegrityAssessment,
+    reasoning_summary: str,
+    limitations: str,
+) -> tuple[str, str, str, str]:
+    """Prevent owner-statement-dependent explanations from being persisted as VERIFIED/INDEPENDENTLY_CONFIRMED."""
+    if getattr(ctx, "db", None) is None:
+        return evidence_strength.value, finding_status.value, integrity_assessment.value, limitations
+    if not (
+        finding_status == FindingStatus.VERIFIED
+        and evidence_strength in {EvidenceStrength.INDEPENDENTLY_CONFIRMED, EvidenceStrength.THIRD_PARTY_CORROBORATED}
+    ):
+        return evidence_strength.value, finding_status.value, integrity_assessment.value, limitations
+
+    clars = list(
+        ctx.db.scalars(
+            select(ClarificationRequestRecord)
+            .where(ClarificationRequestRecord.verification_id == ctx.verification_id)
+            .order_by(ClarificationRequestRecord.id)
+        ).all()
+    )
+    finding_variants: set[str] = set()
+    for cid in claim_references + cleaned_refs:
+        finding_variants |= _norm_claim_variants(str(cid))
+
+    has_owner_statement_clar = False
+    for clar in clars:
+        if clar.status in {"OWNER_RESPONDED", "OWNER_DISPUTED", "OWNER_CORRECTED"}:
+            clar_variants: set[str] = set()
+            for aid in clar.affected_record_ids_json or []:
+                clar_variants |= _norm_claim_variants(str(aid))
+            if finding_variants & clar_variants:
+                has_owner_statement_clar = True
+                break
+
+    combined_text = f"{limitations} {reasoning_summary}".lower()
+    mentions_owner_explanation = any(
+        phrase in combined_text
+        for phrase in (
+            "owner statement",
+            "owner clarified",
+            "owner explanation",
+            "owner attestation",
+            "owner-asserted",
+            "relies on t4",
+        )
+    )
+    if not (has_owner_statement_clar and mentions_owner_explanation):
+        return evidence_strength.value, finding_status.value, integrity_assessment.value, limitations
+
+    if _has_non_bank_independent_doc(ctx, cleaned_refs):
+        return evidence_strength.value, finding_status.value, integrity_assessment.value, limitations
+
+    updated_limitations = limitations.strip()
+    note = "Bank-level cash movement is independently confirmed; commercial/variance explanation relies on T4 OWNER_STATEMENT without independent third-party corroboration."
+    if "without independent third-party corroboration" not in updated_limitations.lower():
+        updated_limitations = f"{updated_limitations} {note}".strip() if updated_limitations else note
+
+    updated_integrity = (
+        IntegrityAssessment.DOCUMENTATION_GAP.value
+        if integrity_assessment == IntegrityAssessment.NONE
+        else integrity_assessment.value
+    )
+    return (
+        EvidenceStrength.OWNER_STATEMENT.value,
+        FindingStatus.QUALIFIED.value,
+        updated_integrity,
+        updated_limitations,
+    )
+
+
+def _enforce_weak_provenance_verified_guard(
+    *,
+    claim_references: list[str],
+    cleaned_refs: list[str],
+    evidence_strength: EvidenceStrength,
+    finding_status: FindingStatus,
+    integrity_assessment: IntegrityAssessment,
+    reasoning_summary: str,
+    limitations: str,
+) -> tuple[str, str, str, str]:
+    """Ensure OWNER_STATEMENT, AGENT_INFERENCE, and UNSUPPORTED never persist as VERIFIED."""
+    if finding_status != FindingStatus.VERIFIED:
+        return (
+            evidence_strength.value,
+            finding_status.value,
+            integrity_assessment.value,
+            limitations,
+        )
+
+    weak_strengths = {
+        EvidenceStrength.OWNER_STATEMENT,
+        EvidenceStrength.AGENT_INFERENCE,
+        EvidenceStrength.UNSUPPORTED,
+    }
+    if evidence_strength not in weak_strengths:
+        return (
+            evidence_strength.value,
+            finding_status.value,
+            integrity_assessment.value,
+            limitations,
+        )
+
+    updated_integrity = (
+        IntegrityAssessment.DOCUMENTATION_GAP.value
+        if integrity_assessment == IntegrityAssessment.NONE
+        else integrity_assessment.value
+    )
+    updated_limitations = limitations.strip()
+
+    if evidence_strength == EvidenceStrength.OWNER_STATEMENT:
+        lower_lim = updated_limitations.lower()
+        if "owner statement" not in lower_lim and "t4" not in lower_lim:
+            note = (
+                "Bank-level cash movement (if present) is independently confirmed; "
+                "commercial explanation relies on T4 OWNER_STATEMENT without independent corroboration."
+            )
+            updated_limitations = f"{updated_limitations} {note}".strip() if updated_limitations else note
+        return (
+            evidence_strength.value,
+            FindingStatus.QUALIFIED.value,
+            updated_integrity,
+            updated_limitations,
+        )
+
+    if evidence_strength == EvidenceStrength.AGENT_INFERENCE:
+        has_interpretable_claim = bool(claim_references and reasoning_summary.strip())
+        target_status = (
+            FindingStatus.QUALIFIED.value
+            if has_interpretable_claim
+            else FindingStatus.UNRESOLVED.value
+        )
+        return (
+            evidence_strength.value,
+            target_status,
+            updated_integrity,
+            updated_limitations,
+        )
+
+    # EvidenceStrength.UNSUPPORTED + VERIFIED -> UNRESOLVED
+    return (
+        evidence_strength.value,
+        FindingStatus.UNRESOLVED.value,
+        updated_integrity,
+        updated_limitations,
+    )
+
+
+def _extract_node_source_ids(node: dict[str, Any]) -> set[str]:
+    """Extract source/document identifiers from a graph node payload."""
+    sources: set[str] = set()
+    props = node.get("properties") if isinstance(node.get("properties"), dict) else {}
+    raw_refs = (
+        node.get("source_references")
+        or node.get("source_references_json")
+        or props.get("source_references_json")
+    )
+    if isinstance(raw_refs, str):
+        try:
+            raw_refs = json.loads(raw_refs)
+        except Exception:
+            raw_refs = []
+    if isinstance(raw_refs, list):
+        for item in raw_refs:
+            if isinstance(item, dict):
+                for key in ("source_id", "document_id"):
+                    val = str(item.get(key) or "").strip()
+                    if val:
+                        sources.add(val)
+    for src_dict in (node, props):
+        for key in ("document_id", "source_id"):
+            val = str(src_dict.get(key) or "").strip()
+            if val:
+                sources.add(val)
+    return sources
+
+
+def _enforce_duplicate_transaction_ambiguity_guard(
+    ctx: VerificationToolContext,
+    *,
+    cleaned_refs: list[str],
+    finding_status: str,
+    integrity_assessment: str,
+    limitations: str,
+) -> tuple[str, str, str]:
+    """Prevent single-source T2 duplicate-candidate transactions from being labeled manipulation."""
+    if integrity_assessment != IntegrityAssessment.POTENTIAL_MANIPULATION_INDICATOR.value:
+        return finding_status, integrity_assessment, limitations
+    if not hasattr(ctx.graph_reader, "get_node_details"):
+        return finding_status, integrity_assessment, limitations
+
+    txn_nodes: list[dict[str, Any]] = []
+    for ref in cleaned_refs:
+        if ":" in ref:
+            continue
+        try:
+            details = ctx.graph_reader.get_node_details(
+                business_id=ctx.business_id,
+                graph_version=ctx.graph_version,
+                node_id=ref,
+            )
+        except Exception:
+            details = None
+        if not isinstance(details, dict):
+            continue
+        node = details.get("node") if isinstance(details.get("node"), dict) else details
+        node_type = str(node.get("node_type") or node.get("node_label") or "").strip()
+        if node_type != "Transaction":
+            return finding_status, integrity_assessment, limitations
+        txn_nodes.append(node)
+
+    if len(txn_nodes) < 2:
+        return finding_status, integrity_assessment, limitations
+
+    amounts: set[str] = set()
+    ref_nums: set[str] = set()
+    all_sources: set[str] = set()
+    for node in txn_nodes:
+        prov = node.get("provenance") if isinstance(node.get("provenance"), dict) else {}
+        props = node.get("properties") if isinstance(node.get("properties"), dict) else {}
+        ev_class = str(
+            node.get("evidence_classification") or prov.get("evidence_classification") or ""
+        ).strip().upper()
+        if ev_class != "T2":
+            return finding_status, integrity_assessment, limitations
+        amt = node.get("amount") if node.get("amount") is not None else props.get("amount")
+        ref_num = str(
+            node.get("reference_number") or props.get("reference_number") or ""
+        ).strip()
+        node_sources = _extract_node_source_ids(node)
+        if amt is None or not ref_num or not node_sources:
+            return finding_status, integrity_assessment, limitations
+        amounts.add(str(amt))
+        ref_nums.add(ref_num)
+        all_sources |= node_sources
+
+    if len(amounts) != 1 or len(ref_nums) != 1 or len(all_sources) != 1:
+        return finding_status, integrity_assessment, limitations
+
+    new_status = (
+        FindingStatus.UNRESOLVED.value
+        if finding_status == FindingStatus.DISPUTED.value
+        else finding_status
+    )
+    updated_limitations = limitations.strip()
+    note = (
+        "Duplicate-candidate T2 bank entries from a single bank statement without independent "
+        "alteration or conflicting source evidence represent unresolved ambiguity rather than a manipulation indicator."
+    )
+    if "without independent alteration" not in updated_limitations.lower():
+        updated_limitations = f"{updated_limitations} {note}".strip() if updated_limitations else note
+    return new_status, IntegrityAssessment.UNRESOLVED_AMBIGUITY.value, updated_limitations
+
+
+_RESOLVED_CLAR_STATUSES = {
+    "OWNER_RESPONDED",
+    "DOCUMENT_RECEIVED",
+    "OWNER_CORRECTED",
+    "OWNER_DISPUTED",
+    "OWNER_UNAVAILABLE",
+    "EXPIRED_OR_CANCELLED",
+}
+
+
+def _supersede_pre_clarification_findings(
+    ctx: VerificationToolContext,
+    *,
+    new_finding: InvestigationFindingRecord,
+    claim_references: list[str],
+    graph_version: str,
+) -> None:
+    """Supersede earlier same-thread pre-clarification findings when resumed for the exact claim set."""
+    if getattr(ctx, "db", None) is None:
+        return
+    new_claims = {c.strip().upper() for c in claim_references if c and c.strip()}
+    if not new_claims:
+        return
+
+    clars = list(
+        ctx.db.scalars(
+            select(ClarificationRequestRecord)
+            .where(ClarificationRequestRecord.verification_id == ctx.verification_id)
+            .order_by(ClarificationRequestRecord.id)
+        ).all()
+    )
+    resolved_clar_variants: set[str] = set()
+    for clar in clars:
+        if clar.status in _RESOLVED_CLAR_STATUSES:
+            for aid in clar.affected_record_ids_json or []:
+                resolved_clar_variants |= _norm_claim_variants(str(aid))
+    if not resolved_clar_variants:
+        return
+
+    new_claim_variants: set[str] = set()
+    for cid in claim_references:
+        new_claim_variants |= _norm_claim_variants(str(cid))
+    if not (new_claim_variants & resolved_clar_variants):
+        return
+
+    prior_findings = list(
+        ctx.db.scalars(
+            select(InvestigationFindingRecord)
+            .where(
+                InvestigationFindingRecord.verification_id == ctx.verification_id,
+                InvestigationFindingRecord.thread_id == ctx.thread_id,
+                InvestigationFindingRecord.finding_id != new_finding.finding_id,
+            )
+            .order_by(InvestigationFindingRecord.id)
+        ).all()
+    )
+    for old in prior_findings:
+        if old.finding_status in {"SUPERSEDED", FindingStatus.ESCALATED.value}:
+            continue
+        old_claims = {
+            c.strip().upper()
+            for c in (old.claim_references_csv or "").split(",")
+            if c and c.strip()
+        }
+        if old_claims != new_claims:
+            continue
+        ctx.audit_service.update_finding_with_history(
+            finding_id=old.finding_id,
+            business_id=ctx.business_id,
+            new_status="SUPERSEDED",
+            change_reason=(
+                f"Superseded by post-clarification finding '{new_finding.finding_id}' "
+                f"({new_finding.finding_status} / {new_finding.integrity_assessment}) "
+                f"for claim set {sorted(new_claims)}."
+            ),
+            changed_by_agent=f"verification_agent_{ctx.thread_id}",
+            graph_version=graph_version,
+        )
+
+
 def _record_investigation_finding(
     ctx: VerificationToolContext, args: RecordInvestigationFindingInput
 ) -> dict[str, Any]:
@@ -204,6 +684,43 @@ def _record_investigation_finding(
             f"Invalid supporting_evidence_references not found in evidence graph '{ctx.graph_version}': {invalid_refs}"
         )
 
+    eff_strength, eff_status, eff_limitations = _enforce_owner_unavailable_finding_guard(
+        ctx,
+        claim_references=args.claim_references,
+        cleaned_refs=cleaned_refs,
+        evidence_strength=args.evidence_strength,
+        finding_status=args.finding_status,
+        limitations=args.limitations,
+    )
+    eff_integrity = args.integrity_assessment.value
+    if eff_strength == args.evidence_strength.value and eff_status == args.finding_status.value:
+        eff_strength, eff_status, eff_integrity, eff_limitations = _enforce_mixed_provenance_finding_guard(
+            ctx,
+            claim_references=args.claim_references,
+            cleaned_refs=cleaned_refs,
+            evidence_strength=args.evidence_strength,
+            finding_status=args.finding_status,
+            integrity_assessment=args.integrity_assessment,
+            reasoning_summary=args.reasoning_summary,
+            limitations=eff_limitations,
+        )
+    eff_strength, eff_status, eff_integrity, eff_limitations = _enforce_weak_provenance_verified_guard(
+        claim_references=args.claim_references,
+        cleaned_refs=cleaned_refs,
+        evidence_strength=EvidenceStrength(eff_strength),
+        finding_status=FindingStatus(eff_status),
+        integrity_assessment=IntegrityAssessment(eff_integrity),
+        reasoning_summary=args.reasoning_summary,
+        limitations=eff_limitations,
+    )
+    eff_status, eff_integrity, eff_limitations = _enforce_duplicate_transaction_ambiguity_guard(
+        ctx,
+        cleaned_refs=cleaned_refs,
+        finding_status=eff_status,
+        integrity_assessment=eff_integrity,
+        limitations=eff_limitations,
+    )
+
     finding = ctx.audit_service.record_finding(
         verification_id=ctx.verification_id,
         workflow_id=ctx.workflow_id,
@@ -212,13 +729,19 @@ def _record_investigation_finding(
         thread_id=ctx.thread_id,
         claim_references=args.claim_references,
         supporting_evidence_refs=cleaned_refs,
-        evidence_strength=args.evidence_strength.value,
+        evidence_strength=eff_strength,
         validity_assessment=args.validity_assessment,
         consistency_assessment=args.consistency_assessment,
-        integrity_assessment=args.integrity_assessment.value,
-        finding_status=args.finding_status.value,
+        integrity_assessment=eff_integrity,
+        finding_status=eff_status,
         reasoning_summary=args.reasoning_summary,
-        limitations=args.limitations,
+        limitations=eff_limitations,
+        graph_version=args.graph_version,
+    )
+    _supersede_pre_clarification_findings(
+        ctx,
+        new_finding=finding,
+        claim_references=args.claim_references,
         graph_version=args.graph_version,
     )
     return {

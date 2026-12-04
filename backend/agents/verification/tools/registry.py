@@ -33,6 +33,7 @@ class VerificationToolContext:
     orchestrator: Any = None  # VerificationOrchestratorService
     calling_agent: str = "verification_agent_coordinator"
     thread_id: str = "coordinator"
+    task_id: str | None = None
     clarification_requested: bool = False
     pending_clarification_id: str | None = None
     evidence_challenge_requested: bool = False

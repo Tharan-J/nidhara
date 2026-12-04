@@ -189,26 +189,54 @@ class AgentExecutionBoundary:
         verification_out = ver_resp.json()
         ver_id = verification_out.get("verification_id")
 
-        # Handle Verification Agent clarification pause if triggered
-        if verification_out.get("status") == "AWAITING_CLARIFICATION" and verification_out.get("pending_clarification_id"):
-            owner_data = self.load_external_owner_response(sid)
-            if owner_data is not None:
-                clar_id = verification_out["pending_clarification_id"]
-                res_resp = self._client.post(
-                    f"/api/v1/verification/runs/{ver_id}/clarifications/{clar_id}/resume",
-                    json={
-                        "owner_response": owner_data["owner_response"],
-                        "responder_identity": owner_data["responder_identity"],
-                        "disposition": owner_data.get("disposition", "OWNER_RESPONDED"),
-                        "attachment_refs": owner_data.get("attachment_refs", []),
-                    },
-                )
-                if res_resp.status_code == 200:
-                    verification_out = res_resp.json()
-                else:
-                    errors.append(f"Verification clarification resume failed ({res_resp.status_code}): {res_resp.text}")
-            else:
+        # Handle Verification Agent clarification pause(s) if triggered (bounded multi-cycle loop)
+        max_clar_cycles = 5
+        submitted_clar_ids: set[str] = set()
+        clar_cycle = 0
+        while (
+            verification_out.get("status") == "AWAITING_CLARIFICATION"
+            and verification_out.get("pending_clarification_id")
+            and clar_cycle < max_clar_cycles
+        ):
+            clar_id = verification_out["pending_clarification_id"]
+            if clar_id in submitted_clar_ids:
+                warnings.append(f"Repeated clarification '{clar_id}' detected; stopping clarification loop.")
+                break
+            owner_raw = self.load_external_owner_response(sid)
+            if owner_raw is None:
                 warnings.append("Verification Agent requested clarification, but no external owner response fixture exists.")
+                break
+            if isinstance(owner_raw, dict) and isinstance(owner_raw.get("responses"), list):
+                resp_list = owner_raw["responses"]
+                owner_data = resp_list[clar_cycle] if clar_cycle < len(resp_list) else None
+            elif isinstance(owner_raw, list):
+                owner_data = owner_raw[clar_cycle] if clar_cycle < len(owner_raw) else None
+            else:
+                owner_data = owner_raw if clar_cycle == 0 else None
+
+            if owner_data is None:
+                warnings.append(
+                    f"Verification Agent requested clarification '{clar_id}' (cycle {clar_cycle + 1}), "
+                    "but no further owner response fixture entry exists."
+                )
+                break
+
+            submitted_clar_ids.add(clar_id)
+            res_resp = self._client.post(
+                f"/api/v1/verification/runs/{ver_id}/clarifications/{clar_id}/resume",
+                json={
+                    "owner_response": owner_data["owner_response"],
+                    "responder_identity": owner_data["responder_identity"],
+                    "disposition": owner_data.get("disposition", "OWNER_RESPONDED"),
+                    "attachment_refs": owner_data.get("attachment_refs", []),
+                },
+            )
+            if res_resp.status_code == 200:
+                verification_out = res_resp.json()
+                clar_cycle += 1
+            else:
+                errors.append(f"Verification clarification resume failed ({res_resp.status_code}): {res_resp.text}")
+                break
 
         if ver_id:
             dos_resp = self._client.get(f"/api/v1/verification/runs/{ver_id}/dossier")

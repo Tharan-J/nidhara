@@ -14,6 +14,64 @@ from app.schemas.evidence import AllocationValidationResult
 from app.schemas.intake import ExtractedFinancialRecord, IntakePackage
 
 
+def has_explicit_invoice_allocation_evidence(
+    intake: IntakePackage,
+    tx: ExtractedFinancialRecord,
+    inv: ExtractedFinancialRecord,
+) -> bool:
+    """Return True only if explicit invoice-level allocation evidence links tx to inv.
+
+    Order references (e.g. ORD-S02-1) or compatible amounts alone do not establish
+    that a transaction settles a specific invoice.
+    """
+    if inv.record_type != "invoice":
+        return True
+
+    inv_tokens = {
+        tok.strip().lower()
+        for tok in (inv.invoice_number, inv.record_id)
+        if tok and tok.strip()
+    }
+    if not inv_tokens:
+        return False
+
+    if tx.invoice_number and tx.invoice_number.strip().lower() in inv_tokens:
+        return True
+
+    tx_text = " ".join(
+        part for part in (tx.reference_number, tx.description) if part
+    ).lower()
+    if any(tok in tx_text for tok in inv_tokens):
+        return True
+
+    tx_ref = (tx.reference_number or "").strip().lower()
+    for doc in intake.extracted_documents:
+        doc_blob = " ".join(
+            [str(v) for v in doc.pages.values()]
+            + [str(v) for v in doc.extracted_fields.values()]
+        ).lower()
+        if not any(tok in doc_blob for tok in inv_tokens):
+            continue
+        # If the document mentions the invoice AND specifically links this transaction
+        # (via its unique reference_number, or via a dedicated non-statement doc like remittance advice),
+        # treat it as explicit invoice allocation evidence.
+        if tx_ref and tx_ref in doc_blob:
+            # For multi-line bank statements, require the invoice token to appear on the same
+            # line/segment as tx_ref (split by '|' or newline) so unrelated lines don't cross-match.
+            segments = [
+                seg.strip()
+                for part in doc_blob.splitlines()
+                for seg in part.split("|")
+                if seg.strip()
+            ]
+            if any(tx_ref in seg and any(tok in seg for tok in inv_tokens) for seg in segments):
+                return True
+            if doc.document_id != tx.document_id and tx_ref in doc_blob:
+                return True
+
+    return False
+
+
 class TransactionReconciliationService:
     """Deterministic validation and persistence for payment-to-invoice allocations."""
 
@@ -107,11 +165,20 @@ class TransactionReconciliationService:
                 f"Proposed allocation ({proposed_allocation_amount}) exceeds remaining invoice balance ({remaining_inv})."
             )
 
+        explicit_invoice_evidence = has_explicit_invoice_allocation_evidence(intake, tx, inv)
+        if inv.record_type == "invoice" and not explicit_invoice_evidence:
+            warnings.append(
+                f"Transaction '{transaction_id}' lacks explicit invoice allocation evidence for "
+                f"'{inv.invoice_number or invoice_id}' (order_reference or compatible amount alone "
+                "does not establish invoice settlement)."
+            )
+
         is_valid = (
             proposed_allocation_amount > Decimal("0")
             and currency_compatible
             and proposed_allocation_amount <= remaining_tx
             and proposed_allocation_amount <= remaining_inv
+            and explicit_invoice_evidence
         )
 
         return AllocationValidationResult(

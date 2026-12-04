@@ -180,7 +180,8 @@ class DossierGeneratorService:
         integrity_findings = [
             f
             for f in findings
-            if f.finding_status in {"DISPUTED", "ESCALATED"} or f.integrity_assessment != "NONE"
+            if f.finding_status != "SUPERSEDED"
+            and (f.finding_status in {"DISPUTED", "ESCALATED"} or f.integrity_assessment != "NONE")
         ]
         sec5_lines = [
             f"- [{f.finding_id}] ({f.integrity_assessment} / {f.finding_status}): {f.reasoning_summary}"

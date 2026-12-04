@@ -12,6 +12,7 @@ from agents.verification.tools.registry import (
 )
 from agents.evidence.tools.registry import ToolPermission
 from app.core.exceptions import BusinessScopeViolationError, ToolExecutionError
+from app.services.reconciliation import has_explicit_invoice_allocation_evidence
 from app.db.models import GraphVersionRecord, InvestigationTaskRecord
 
 
@@ -170,6 +171,57 @@ def _inspect_relationship(
     ctx.visited_relationships.add(args.relationship_id)
     for eid in res.get("supporting_source_records", []):
         ctx.retrieved_evidence_refs.add(str(eid))
+
+    if res.get("relationship_type") == "SETTLES" and ctx.intake is not None:
+        rec_map = {r.record_id: r for r in ctx.intake.financial_records}
+        tx_rec = rec_map.get(res.get("source_node_id", ""))
+        inv_rec = rec_map.get(res.get("target_node_id", ""))
+        if tx_rec is None or inv_rec is None:
+            for eid in res.get("supporting_source_records", []):
+                r = rec_map.get(str(eid))
+                if r is None:
+                    continue
+                if r.record_type in {"transaction", "receipt"} and tx_rec is None:
+                    tx_rec = r
+                elif r.record_type in {"invoice", "order"} and inv_rec is None:
+                    inv_rec = r
+
+        if tx_rec is not None and inv_rec is not None:
+            if inv_rec.record_type == "order":
+                established = True
+            else:
+                established = has_explicit_invoice_allocation_evidence(ctx.intake, tx_rec, inv_rec)
+            check: dict[str, Any] = {
+                "explicit_invoice_allocation_established": established,
+                "transaction_id": tx_rec.record_id,
+                "invoice_id": inv_rec.record_id,
+            }
+            if not established:
+                check["warning"] = (
+                    "Order reference or compatible amount alone does not establish invoice "
+                    "settlement; treat allocation as unresolved/qualified."
+                )
+                if res.get("uncertainty_status") == "SUPPORTED":
+                    check["provenance_override_warning"] = (
+                        "Evidence graph marked SUPPORTED, but transaction lacks explicit invoice allocation evidence."
+                    )
+            res["settlement_provenance_check"] = check
+        else:
+            check = {
+                "explicit_invoice_allocation_established": False,
+                "transaction_id": tx_rec.record_id if tx_rec else None,
+                "invoice_id": inv_rec.record_id if inv_rec else None,
+                "warning": (
+                    "Unresolved settlement provenance: unable to resolve both transaction and "
+                    "invoice/order source records; do not accept as independently verified."
+                ),
+            }
+            if res.get("uncertainty_status") == "SUPPORTED":
+                check["provenance_override_warning"] = (
+                    "Evidence graph marked SUPPORTED, but source records for settlement provenance could not be resolved."
+                )
+            res["settlement_provenance_check"] = check
+
     return res
 
 

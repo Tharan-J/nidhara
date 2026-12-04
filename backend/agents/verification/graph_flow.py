@@ -21,6 +21,10 @@ from app.db.models import (
 from app.graph.read_only import ReadOnlyEvidenceGraphReader
 from app.llm.base import LLMProviderAdapter
 from app.llm.usage_tracker import LLMUsageTracker
+from app.orchestrator.verification_orchestrator import (
+    VerificationOrchestratorService,
+    get_pending_clarification_ids,
+)
 from app.schemas.intake import IntakePackage
 from app.schemas.verification import ConflictResolutionStatus, ConflictType, ThreadType
 from app.services.dossier import DossierGeneratorService
@@ -68,14 +72,61 @@ _MAX_DYNAMIC_DISPATCH_ROUNDS = 3
 _MAX_CONFLICT_RESOLUTION_ROUNDS = 2
 
 
+def _leading_assessment_clause(text: str) -> str:
+    """Return the uppercased leading classification token/clause before explanatory sentences."""
+    cleaned = (text or "").strip().upper()
+    if not cleaned:
+        return ""
+    for sep in (".", ":", ";"):
+        if sep in cleaned:
+            cleaned = cleaned.split(sep, 1)[0].strip()
+    return cleaned
+
+
+def _classify_validity_polarity(text: str) -> str:
+    """Classify structured validity polarity from the leading clause without scanning prose."""
+    lead = _leading_assessment_clause(text)
+    if not lead:
+        return "NEUTRAL"
+    first_tok = lead.split()[0]
+    invalid_prefixes = ("INVALID", "CONTRADICTED", "FALSE", "DISPUTED")
+    if any(first_tok.startswith(p) for p in invalid_prefixes) or any(
+        lead.startswith(p) for p in invalid_prefixes
+    ):
+        return "INVALID"
+    if first_tok.startswith("VALID") or lead.startswith("VALID"):
+        return "VALID"
+    return "NEUTRAL"
+
+
+def _classify_consistency_polarity(text: str) -> str:
+    """Classify structured consistency polarity from the leading clause without scanning prose."""
+    lead = _leading_assessment_clause(text)
+    if not lead:
+        return "NEUTRAL"
+    first_tok = lead.split()[0]
+    inconsistent_prefixes = ("INCONSISTENT", "CONTRADICTED", "UNLINKED", "BROKEN")
+    if any(first_tok.startswith(p) for p in inconsistent_prefixes) or any(
+        lead.startswith(p) for p in inconsistent_prefixes
+    ):
+        return "INCONSISTENT"
+    if first_tok.startswith("CONSISTENT") or lead.startswith("CONSISTENT"):
+        return "CONSISTENT"
+    return "NEUTRAL"
+
+
 def _evaluate_pair_conflict(
     fa: InvestigationFindingRecord, fb: InvestigationFindingRecord
 ) -> tuple[str, str] | None:
     """Determine if two cross-thread findings are genuinely logically incompatible.
 
     Returns (conflict_type, description) or None if compatible.
-    Never classifies findings as conflicting merely because their statuses differ.
+    Never classifies findings as conflicting merely because their statuses differ,
+    because they share background evidence references, or because an explanatory
+    sentence contains a keyword such as 'contradicted'.
     """
+    if fa.finding_status == "SUPERSEDED" or fb.finding_status == "SUPERSEDED":
+        return None
     claims_a = {c.strip() for c in fa.claim_references_csv.split(",") if c.strip()}
     claims_b = {c.strip() for c in fb.claim_references_csv.split(",") if c.strip()}
     ev_a = {e.strip() for e in fa.supporting_evidence_refs_csv.split(",") if e.strip()}
@@ -83,22 +134,27 @@ def _evaluate_pair_conflict(
 
     claim_overlap = sorted(claims_a & claims_b)
     ev_overlap = sorted(ev_a & ev_b)
+
+    # If both findings declare claim_references_csv and their claims do not overlap,
+    # they address distinct financial subjects even if they share background evidence.
+    if claims_a and claims_b and not claim_overlap:
+        return None
     if not claim_overlap and not ev_overlap:
         return None
 
-    val_a = (fa.validity_assessment or "").upper()
-    val_b = (fb.validity_assessment or "").upper()
-    cons_a = (fa.consistency_assessment or "").upper()
-    cons_b = (fb.consistency_assessment or "").upper()
-    int_a = (fa.integrity_assessment or "NONE").upper()
-    int_b = (fb.integrity_assessment or "NONE").upper()
-    str_a = (fa.evidence_strength or "").upper()
-    str_b = (fb.evidence_strength or "").upper()
+    val_pol_a = _classify_validity_polarity(fa.validity_assessment)
+    val_pol_b = _classify_validity_polarity(fb.validity_assessment)
+    cons_pol_a = _classify_consistency_polarity(fa.consistency_assessment)
+    cons_pol_b = _classify_consistency_polarity(fb.consistency_assessment)
+    int_a = (fa.integrity_assessment or "NONE").strip().upper()
+    int_b = (fb.integrity_assessment or "NONE").strip().upper()
+    str_a = (fa.evidence_strength or "").strip().upper()
+    str_b = (fb.evidence_strength or "").strip().upper()
 
-    # 1. FACTUAL conflict: validity directly contradicts (e.g. VALID vs INVALID/CONTRADICTED/DISPUTED)
-    invalid_tokens = {"INVALID", "CONTRADICTED", "FALSE", "MISMATCH", "DISPUTED"}
-    if ("VALID" in val_a and any(t in val_b for t in invalid_tokens)) or (
-        "VALID" in val_b and any(t in val_a for t in invalid_tokens)
+    # 1. FACTUAL conflict: requires overlapping claims (or shared evidence when claims are unspecified)
+    if (claim_overlap or (not claims_a and not claims_b and ev_overlap)) and (
+        (val_pol_a == "VALID" and val_pol_b == "INVALID")
+        or (val_pol_b == "VALID" and val_pol_a == "INVALID")
     ):
         return (
             ConflictType.FACTUAL.value,
@@ -106,10 +162,10 @@ def _evaluate_pair_conflict(
             f"{fa.thread_id}='{fa.validity_assessment}' vs {fb.thread_id}='{fb.validity_assessment}'.",
         )
 
-    # 2. RELATIONSHIP conflict: consistency directly contradicts (CONSISTENT vs INCONSISTENT/CONTRADICTED/UNLINKED)
-    inconsistent_tokens = {"INCONSISTENT", "CONTRADICTED", "UNLINKED", "BROKEN"}
-    if ("CONSISTENT" in cons_a and "INCONSISTENT" not in cons_a and any(t in cons_b for t in inconsistent_tokens)) or (
-        "CONSISTENT" in cons_b and "INCONSISTENT" not in cons_b and any(t in cons_a for t in inconsistent_tokens)
+    # 2. RELATIONSHIP conflict: structured consistency polarity directly contradicts on overlapping claims
+    if (claim_overlap or (not claims_a and not claims_b and ev_overlap)) and (
+        (cons_pol_a == "CONSISTENT" and cons_pol_b == "INCONSISTENT")
+        or (cons_pol_b == "CONSISTENT" and cons_pol_a == "INCONSISTENT")
     ):
         return (
             ConflictType.RELATIONSHIP.value,
@@ -117,18 +173,25 @@ def _evaluate_pair_conflict(
             f"{fa.thread_id}='{fa.consistency_assessment}' vs {fb.thread_id}='{fb.consistency_assessment}'.",
         )
 
-    # 3. EVIDENCE_PROVENANCE conflict: strong provenance vs unsupported/manipulation indicator on same evidence
+    # 3. EVIDENCE_PROVENANCE conflict: strong provenance vs unsupported/owner-statement on overlapping claims,
+    # or integrity disagreement when both findings address the exact same claim scope.
     strong_prov = {"SOURCE_ATTESTED", "INDEPENDENTLY_CONFIRMED", "THIRD_PARTY_CORROBORATED"}
     weak_prov = {"UNSUPPORTED", "OWNER_STATEMENT"}
-    if ev_overlap and (
+    same_claim_scope = bool(claims_a and claims_b and claims_a == claims_b)
+    if (claim_overlap or (not claims_a and not claims_b and ev_overlap)) and (
         (str_a in strong_prov and str_b in weak_prov)
         or (str_b in strong_prov and str_a in weak_prov)
-        or (int_a != "NONE" and int_b == "NONE" and fb.finding_status == "VERIFIED")
-        or (int_b != "NONE" and int_a == "NONE" and fa.finding_status == "VERIFIED")
+        or (
+            same_claim_scope
+            and (
+                (int_a != "NONE" and int_b == "NONE" and fb.finding_status == "VERIFIED")
+                or (int_b != "NONE" and int_a == "NONE" and fa.finding_status == "VERIFIED")
+            )
+        )
     ):
         return (
             ConflictType.EVIDENCE_PROVENANCE.value,
-            f"Evidence provenance conflict on {ev_overlap}: "
+            f"Evidence provenance conflict on {claim_overlap or ev_overlap}: "
             f"{fa.thread_id}=({fa.evidence_strength}, {fa.integrity_assessment}) vs "
             f"{fb.thread_id}=({fb.evidence_strength}, {fb.integrity_assessment}).",
         )
@@ -253,6 +316,11 @@ def build_verification_coordinator_graph(
             task_id=task_id,
             status="RUNNING",
         )
+        thread_orchestrator = (
+            VerificationOrchestratorService(thread_db)
+            if isinstance(orchestrator, VerificationOrchestratorService)
+            else orchestrator
+        )
         ctx = VerificationToolContext(
             verification_id=state["verification_id"],
             workflow_id=state["workflow_id"],
@@ -262,9 +330,10 @@ def build_verification_coordinator_graph(
             graph_reader=graph_reader,
             audit_service=thread_audit,
             intake=intake,
-            orchestrator=orchestrator,
+            orchestrator=thread_orchestrator,
             calling_agent=f"verification_agent_{thread_id}",
             thread_id=thread_id,
+            task_id=task_id,
         )
         usage_tracker = LLMUsageTracker(thread_db)
         subgraph = build_investigation_subgraph(
@@ -273,6 +342,60 @@ def build_verification_coordinator_graph(
             ctx=ctx,
             usage_tracker=usage_tracker,
         )
+
+        resumed_clar = state.get("resumed_clarification_context")
+        is_clar_resume = bool(
+            resumed_clar and thread_id in set(state.get("threads_to_recheck") or [])
+        )
+        if is_clar_resume and resumed_clar is not None:
+            questions_asked = [resumed_clar["clarification_id"]]
+            responses_received = [resumed_clar["owner_response"]]
+            if resumed_clar["disposition"] == "OWNER_UNAVAILABLE":
+                disp_guidance = (
+                    "the owner responded that they cannot recall or provide records (OWNER_UNAVAILABLE): "
+                    "preserve the literal response as a T4 OWNER_STATEMENT, record the underlying "
+                    "transaction/claim as evidence_strength=UNSUPPORTED with independent_corroboration=NONE, "
+                    "and do not re-ask the same question without new evidence, "
+                )
+            elif resumed_clar["disposition"] == "EXPIRED_OR_CANCELLED":
+                disp_guidance = (
+                    "the clarification expired or was cancelled without an owner response (EXPIRED_OR_CANCELLED): "
+                    "do not fabricate an OWNER_STATEMENT, and record the underlying claim as evidence_strength=UNSUPPORTED, "
+                )
+            else:
+                disp_guidance = (
+                    "treat it strictly as an owner assertion (OWNER_STATEMENT / T4, never independent verification). "
+                    "If the clarification asked multiple questions or listed multiple affected records, check whether "
+                    "the owner response actually addresses every item: reassess only the answered items using the "
+                    "response and independent evidence; do NOT assume OWNER_RESPONDED resolves unanswered items; "
+                    "do NOT infer commercial purpose from counterparty relationship alone; record unanswered transaction "
+                    "purposes as UNRESOLVED while preserving bank-level cash movement evidence; and do not re-ask the "
+                    "same unanswered questions without new information. Then "
+                )
+            user_prompt = (
+                f"Resume investigation thread '{thread_id}' ({thread_type}) "
+                f"for verification_id='{state['verification_id']}', business_id='{state['business_id']}', "
+                f"graph_version='{state['graph_version']}', investigation_task_id='{task_id}'.\n"
+                f"Owner clarification '{resumed_clar['clarification_id']}' received ({resumed_clar['disposition']}). "
+                f"Call get_owner_response(business_id='{state['business_id']}', clarification_id='{resumed_clar['clarification_id']}'), "
+                f"{disp_guidance}"
+                "re-examine the graph, record updated findings with record_investigation_finding, and record your decision."
+            )
+        else:
+            questions_asked = []
+            responses_received = []
+            user_prompt = (
+                f"You are running investigation thread '{thread_id}' ({thread_type}) "
+                f"for verification_id='{state['verification_id']}', "
+                f"business_id='{state['business_id']}', "
+                f"graph_version='{state['graph_version']}', "
+                f"investigation_task_id='{task_id}'.\n"
+                f"Objective: {plan_item['objective']}\n"
+                f"Business Context Summary: {state['business_context']}\n"
+                "Use read-only graph tools and document tools to investigate, "
+                "record structured findings with record_investigation_finding, "
+                "and record your stopping/routing decision with record_investigation_decision."
+            )
 
         initial_thread_state: InvestigationThreadState = {
             "thread_id": thread_id,
@@ -284,31 +407,15 @@ def build_verification_coordinator_graph(
             "visited_relationships": [],
             "retrieved_evidence_refs": [],
             "tool_execution_ids": [],
-            "questions_asked": [],
-            "responses_received": [],
+            "questions_asked": questions_asked,
+            "responses_received": responses_received,
             "findings": [],
             "unresolved_issues": [],
             "coverage": {},
             "status": "RUNNING",
             "iterations": 0,
             "tool_calls_count": 0,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": (
-                        f"You are running investigation thread '{thread_id}' ({thread_type}) "
-                        f"for verification_id='{state['verification_id']}', "
-                        f"business_id='{state['business_id']}', "
-                        f"graph_version='{state['graph_version']}', "
-                        f"investigation_task_id='{task_id}'.\n"
-                        f"Objective: {plan_item['objective']}\n"
-                        f"Business Context Summary: {state['business_context']}\n"
-                        "Use read-only graph tools and document tools to investigate, "
-                        "record structured findings with record_investigation_finding, "
-                        "and record your stopping/routing decision with record_investigation_decision."
-                    ),
-                }
-            ],
+            "messages": [{"role": "user", "content": user_prompt}],
             "pending_tool_calls": [],
             "stop_action": None,
             "clarification_requested": False,
@@ -449,10 +556,21 @@ def build_verification_coordinator_graph(
 
         total_iters = state["iterations"] + sum(r["iterations"] for r in new_results)
         total_tools = state["tool_calls_count"] + sum(r["tool_calls_count"] for r in new_results)
-        pending_clar = next(
-            (r["pending_clarification_id"] for r in new_results if r.get("pending_clarification_id")),
-            None,
+        new_clar_ids = [
+            r["pending_clarification_id"]
+            for r in new_results
+            if r.get("pending_clarification_id")
+        ]
+        db_pending_clars = get_pending_clarification_ids(
+            db,
+            verification_id=state["verification_id"],
+            workflow_id=state["workflow_id"],
         )
+        all_pending_clars: list[str] = []
+        for cid in [*db_pending_clars, *new_clar_ids]:
+            if cid not in all_pending_clars:
+                all_pending_clars.append(cid)
+        pending_clar = all_pending_clars[0] if all_pending_clars else None
         pending_ev = next(
             (r["pending_evidence_message_id"] for r in new_results if r.get("pending_evidence_message_id")),
             None,
@@ -465,7 +583,9 @@ def build_verification_coordinator_graph(
             "iterations": total_iters,
             "tool_calls_count": total_tools,
             "pending_clarification_id": pending_clar,
+            "pending_clarification_ids": all_pending_clars,
             "pending_evidence_message_id": pending_ev,
+            "resumed_clarification_context": None,
             "threads_to_recheck": [],
         }
 
@@ -727,7 +847,16 @@ def build_verification_coordinator_graph(
             dossier_id = dossier.dossier_id
 
         final_status = "COMPLETED"
-        if any(r.get("escalated_for_review") for r in state["thread_results"]):
+        has_escalated_task = (
+            db.scalar(
+                select(InvestigationTaskRecord.id).where(
+                    InvestigationTaskRecord.verification_id == state["verification_id"],
+                    InvestigationTaskRecord.status == "ESCALATED",
+                )
+            )
+            is not None
+        )
+        if has_escalated_task or any(r.get("escalated_for_review") for r in state["thread_results"]):
             final_status = "ESCALATED"
 
         return {
@@ -738,7 +867,18 @@ def build_verification_coordinator_graph(
         }
 
     def pause_clarification_node(state: VerificationWorkflowState) -> dict[str, Any]:
-        return {"status": "AWAITING_CLARIFICATION"}
+        pending_ids = get_pending_clarification_ids(
+            db,
+            verification_id=state["verification_id"],
+            workflow_id=state["workflow_id"],
+        )
+        if not pending_ids and state.get("pending_clarification_id"):
+            pending_ids = [state["pending_clarification_id"]]  # type: ignore[list-item]
+        return {
+            "status": "AWAITING_CLARIFICATION",
+            "pending_clarification_ids": pending_ids,
+            "pending_clarification_id": pending_ids[0] if pending_ids else None,
+        }
 
     def pause_evidence_response_node(state: VerificationWorkflowState) -> dict[str, Any]:
         return {"status": "AWAITING_EVIDENCE_RESPONSE"}
@@ -793,7 +933,12 @@ def build_verification_coordinator_graph(
         }
 
     def route_after_threads(state: VerificationWorkflowState) -> str:
-        if state.get("pending_clarification_id"):
+        pending_ids = get_pending_clarification_ids(
+            db,
+            verification_id=state["verification_id"],
+            workflow_id=state["workflow_id"],
+        )
+        if pending_ids or state.get("pending_clarification_id") or state.get("pending_clarification_ids"):
             return "pause_clarification"
         if state.get("pending_evidence_message_id"):
             if state.get("cross_exam_rounds", 0) >= 2 or neo4j_client is None:
@@ -855,7 +1000,20 @@ def build_verification_coordinator_graph(
     graph.add_node("attempt_conflict_resolution", attempt_conflict_resolution_node)
     graph.add_node("synthesize_audit", synthesize_audit_node)
 
-    graph.set_entry_point("plan_investigation")
+    def route_entry(state: VerificationWorkflowState) -> str:
+        if state.get("investigation_plan") and (
+            state.get("threads_to_recheck") or state.get("dispatched_task_ids")
+        ):
+            return "dispatch_threads"
+        return "plan_investigation"
+
+    graph.set_conditional_entry_point(
+        route_entry,
+        {
+            "plan_investigation": "plan_investigation",
+            "dispatch_threads": "dispatch_threads",
+        },
+    )
     graph.add_edge("plan_investigation", "dispatch_threads")
     graph.add_conditional_edges(
         "dispatch_threads",

@@ -10,12 +10,14 @@ from app.core.exceptions import (
     ToolExecutionError,
 )
 from app.db.models import EvidenceRunRecord, GraphVersionRecord
+from app.graph.schema import RelationshipType
 from app.schemas.evidence import (
     EvidenceClassification,
     SourceOriginType,
     SourceReference,
     UncertaintyStatus,
 )
+from app.services.reconciliation import has_explicit_invoice_allocation_evidence
 from agents.evidence.tools.registry import ToolContext, ToolPermission, ToolRegistry, ToolSpec
 
 
@@ -233,6 +235,43 @@ def _create_graph_relationship(
         is_relationship=True,
     )
 
+    uncertainty_status = args.uncertainty_status
+    allocation_warning: str | None = None
+    if (
+        args.relationship_type == RelationshipType.SETTLES
+        and uncertainty_status == UncertaintyStatus.SUPPORTED
+    ):
+        rec_map = {r.record_id: r for r in ctx.intake.financial_records}
+        tx_rec = rec_map.get(args.source_node_id)
+        inv_rec = rec_map.get(args.target_node_id)
+        if tx_rec is None or inv_rec is None:
+            for eid in args.supporting_evidence_ids:
+                r = rec_map.get(eid)
+                if r is None:
+                    continue
+                if r.record_type in {"transaction", "receipt"} and tx_rec is None:
+                    tx_rec = r
+                elif r.record_type in {"invoice", "order"} and inv_rec is None:
+                    inv_rec = r
+
+        if tx_rec is not None and inv_rec is not None:
+            if inv_rec.record_type == "order":
+                pass
+            elif not has_explicit_invoice_allocation_evidence(ctx.intake, tx_rec, inv_rec):
+                uncertainty_status = UncertaintyStatus.CANDIDATE
+                allocation_warning = (
+                    f"Downgraded SETTLES relationship '{args.source_node_id}->{args.target_node_id}' "
+                    f"from SUPPORTED to CANDIDATE: transaction '{tx_rec.record_id}' lacks explicit "
+                    f"invoice allocation evidence for '{inv_rec.invoice_number or inv_rec.record_id}'."
+                )
+        else:
+            uncertainty_status = UncertaintyStatus.CANDIDATE
+            allocation_warning = (
+                f"Downgraded SETTLES relationship '{args.source_node_id}->{args.target_node_id}' "
+                "from SUPPORTED to CANDIDATE: unable to resolve both transaction and target "
+                "invoice/order source records for provenance verification."
+            )
+
     rel = ctx.graph_repo.create_relationship(
         business_id=ctx.business_id,
         graph_version=args.graph_version,
@@ -242,12 +281,15 @@ def _create_graph_relationship(
         supporting_evidence_ids=args.supporting_evidence_ids,
         rationale=args.rationale,
         evidence_classification=decision.classification,
-        uncertainty_status=args.uncertainty_status,
+        uncertainty_status=uncertainty_status,
     )
-    return {
+    out: dict[str, Any] = {
         "relationship": rel,
         "classification_decision": decision.model_dump(mode="json"),
     }
+    if allocation_warning:
+        out["allocation_provenance_warning"] = allocation_warning
+    return out
 
 
 def _update_graph_record(ctx: ToolContext, args: UpdateGraphRecordInput) -> dict[str, Any]:

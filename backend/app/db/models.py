@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -88,10 +88,23 @@ class ClarificationRequestRecord(Base):
     """Clarification requests routed through the Orchestrator to the Intake Agent."""
 
     __tablename__ = "clarification_requests"
+    __table_args__ = (
+        Index(
+            "uq_pending_clarification_dedup",
+            "dedup_key",
+            unique=True,
+            postgresql_where=text("status = 'PENDING' AND dedup_key IS NOT NULL"),
+            sqlite_where=text("status = 'PENDING' AND dedup_key IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     clarification_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    verification_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    task_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    thread_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    dedup_key: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
     business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     affected_record_ids_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     ambiguity_description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -353,7 +366,7 @@ class OwnerResponseRecord(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     response_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     clarification_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("clarification_requests.clarification_id"), index=True, nullable=False
+        String(128), ForeignKey("clarification_requests.clarification_id"), unique=True, index=True, nullable=False
     )
     workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)

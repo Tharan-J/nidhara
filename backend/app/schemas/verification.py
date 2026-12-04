@@ -156,6 +156,7 @@ class VerificationRunResponse(BaseModel):
     iterations: int
     tool_calls_count: int
     pending_clarification_id: str | None = None
+    pending_clarification_ids: list[str] = Field(default_factory=list)
     dossier_version: str | None = None
     error_message: str | None = None
     tasks_count: int = 0

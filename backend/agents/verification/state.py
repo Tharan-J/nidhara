@@ -46,7 +46,9 @@ class VerificationWorkflowState(TypedDict):
     thread_results: list[dict[str, Any]]
     conflicts: list[dict[str, Any]]
     pending_clarification_id: str | None
+    pending_clarification_ids: list[str]
     pending_evidence_message_id: str | None
+    resumed_clarification_context: dict[str, Any] | None
     cross_exam_rounds: int
     threads_to_recheck: list[str]
     dispatched_task_ids: list[str]

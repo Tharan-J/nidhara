@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 import uuid
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessScopeViolationError, VerificationWorkflowError
@@ -164,6 +165,7 @@ class VerificationAuditService:
             # legitimate new tasks that introduce distinct target entities.
             if scope_covered and existing.status in {
                 "PENDING",
+                "RUNNING",
                 "IN_PROGRESS",
                 "COMPLETED",
                 "COMPLETED_QUALIFIED",
@@ -601,6 +603,21 @@ class VerificationAuditService:
         disposition: str,
         responded_at: datetime,
     ) -> OwnerResponseRecord:
+        existing = self.db.scalar(
+            select(OwnerResponseRecord).where(
+                OwnerResponseRecord.clarification_id == clarification_id
+            )
+        )
+        if existing is not None:
+            return existing
+
+        if disposition in {"EXPIRED_OR_CANCELLED", "PENDING"}:
+            raise VerificationWorkflowError(
+                f"Cannot record OwnerResponseRecord for '{disposition}' without an owner response."
+            )
+
+        prov_class = "OWNER_STATEMENT"
+
         rec = OwnerResponseRecord(
             response_id=_new_id("oresp"),
             clarification_id=clarification_id,
@@ -612,12 +629,23 @@ class VerificationAuditService:
             attachment_refs_csv=",".join(attachment_refs),
             related_claim_ids_csv=",".join(related_claim_ids),
             disposition=disposition,
-            provenance_classification="OWNER_STATEMENT",
+            provenance_classification=prov_class,
             responded_at=responded_at,
         )
-        self.db.add(rec)
-        self.db.flush()
-        return rec
+        try:
+            with self.db.begin_nested():
+                self.db.add(rec)
+                self.db.flush()
+            return rec
+        except IntegrityError:
+            existing_after = self.db.scalar(
+                select(OwnerResponseRecord).where(
+                    OwnerResponseRecord.clarification_id == clarification_id
+                )
+            )
+            if existing_after is not None:
+                return existing_after
+            raise
 
     def get_agent_message(self, *, message_id: str, business_id: str) -> AgentMessageRecord:
         msg = self.db.scalar(

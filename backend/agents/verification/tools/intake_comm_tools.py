@@ -60,9 +60,13 @@ def _create_owner_clarification(
         alternative_documents=args.available_alternative_documents,
         priority=args.priority,
         materiality=args.materiality,
+        task_id=ctx.task_id,
+        thread_id=ctx.thread_id,
+        graph_reader=ctx.graph_reader,
     )
-    ctx.clarification_requested = True
-    ctx.pending_clarification_id = res["clarification_id"]
+    if res.get("status") == "PENDING":
+        ctx.clarification_requested = True
+        ctx.pending_clarification_id = res["clarification_id"]
     return res
 
 
@@ -112,6 +116,30 @@ def _get_owner_response(
         .order_by(desc(OwnerResponseRecord.id))
     )
     if structured is not None:
+        if structured.disposition == "OWNER_UNAVAILABLE":
+            ind_note = (
+                "Owner responded with OWNER_UNAVAILABLE (T4 / OWNER_STATEMENT): unable to recall or provide records. "
+                "Independent corroboration is NONE; the underlying claim remains UNSUPPORTED/UNRESOLVED. "
+                "Preserve the literal owner response and do not ask the same question again without new evidence."
+            )
+            extra = {
+                "independent_corroboration": "NONE",
+                "underlying_support_status": "UNSUPPORTED",
+            }
+        else:
+            ind_note = (
+                "Owner statements are T4 / OWNER_STATEMENT and do not constitute independent verification."
+            )
+            extra = {}
+        unanswered = (clar.provenance_json or {}).get("unanswered_claims") or []
+        answered = (clar.provenance_json or {}).get("answered_claims") or []
+        if unanswered:
+            extra["answered_claims"] = answered
+            extra["unanswered_claims"] = unanswered
+            ind_note = (
+                f"{ind_note} Partial response: claims {unanswered} were NOT addressed in the owner's reply "
+                "and must remain UNRESOLVED unless independently corroborated."
+            )
         return {
             "clarification_id": clar.clarification_id,
             "status": clar.status,
@@ -125,8 +153,66 @@ def _get_owner_response(
             "related_claims": [c for c in structured.related_claim_ids_csv.split(",") if c],
             "disposition": structured.disposition,
             "provenance_classification": structured.provenance_classification,
+            "independent_verification_note": ind_note,
+            **extra,
+        }
+
+    if clar.status in {"PENDING", "DELIVERED"}:
+        return {
+            "clarification_id": clar.clarification_id,
+            "status": clar.status,
+            "original_owner_statement": None,
+            "normalized_response": None,
+            "user_identity": None,
+            "timestamp": None,
+            "attachment_references": [],
+            "related_claims": clar.affected_record_ids_json,
+            "disposition": clar.status,
+            "provenance_classification": None,
             "independent_verification_note": (
-                "Owner statements are T4 / OWNER_STATEMENT and do not constitute independent verification."
+                f"Clarification is {clar.status}; no owner response has been received. "
+                "Do not treat as an owner statement or evidence."
+            ),
+        }
+
+    if clar.status == "EXPIRED_OR_CANCELLED":
+        return {
+            "clarification_id": clar.clarification_id,
+            "status": clar.status,
+            "original_owner_statement": None,
+            "normalized_response": None,
+            "user_identity": None,
+            "timestamp": None,
+            "attachment_references": [],
+            "related_claims": clar.affected_record_ids_json,
+            "disposition": clar.status,
+            "provenance_classification": None,
+            "independent_corroboration": "NONE",
+            "underlying_support_status": "UNSUPPORTED",
+            "independent_verification_note": (
+                "Clarification EXPIRED_OR_CANCELLED without an owner response. "
+                "Do not fabricate an OWNER_STATEMENT; the underlying claim remains UNSUPPORTED/UNRESOLVED."
+            ),
+        }
+
+    if clar.status == "OWNER_UNAVAILABLE":
+        return {
+            "clarification_id": clar.clarification_id,
+            "status": clar.status,
+            "original_owner_statement": clar.owner_response,
+            "normalized_response": clar.owner_response,
+            "user_identity": clar.provenance_json.get("responder_identity"),
+            "timestamp": clar.responded_at.isoformat() if clar.responded_at else None,
+            "attachment_references": [],
+            "related_claims": clar.affected_record_ids_json,
+            "disposition": clar.status,
+            "provenance_classification": "OWNER_STATEMENT",
+            "independent_corroboration": "NONE",
+            "underlying_support_status": "UNSUPPORTED",
+            "independent_verification_note": (
+                "Owner responded with OWNER_UNAVAILABLE (T4 / OWNER_STATEMENT): unable to recall or provide records. "
+                "Independent corroboration is NONE; the underlying claim remains UNSUPPORTED/UNRESOLVED. "
+                "Preserve the literal owner response and do not ask the same question again without new evidence."
             ),
         }
 
