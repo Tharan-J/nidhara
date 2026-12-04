@@ -6,6 +6,7 @@ import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
+import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
@@ -68,121 +69,131 @@ class SchemesScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          ...schemes.map((scheme) {
+          ...schemes.asMap().entries.map((entry) {
+            final index = entry.key;
+            final scheme = entry.value;
             final tone = switch (scheme.matchStatus) {
               PreliminaryMatchStatus.potentialMatch => StatusTone.completed,
               PreliminaryMatchStatus.needsMoreRecords => StatusTone.inProgress,
               PreliminaryMatchStatus.guaranteeSupport => StatusTone.info,
             };
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: NidharaCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        StatusChip(
-                          label: scheme.matchStatus.labelForLanguage(lang.code),
-                          tone: tone,
-                        ),
-                        StatusChip(
-                          label: scheme.shortTag,
-                          tone: scheme.isGuaranteeScheme
-                              ? StatusTone.info
-                              : StatusTone.neutral,
-                          icon: scheme.isGuaranteeScheme
-                              ? Icons.shield_outlined
-                              : Icons.account_balance_outlined,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      scheme.name,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(color: colors.brandNavy),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      scheme.purposeForLanguage(lang.code),
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    if (scheme.verifiedTermsSummary != null) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: colors.subtleMintSurface,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          scheme.verifiedTermsSummary!,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+            return StaggeredSlideIn(
+              key: ValueKey<String>('scheme-${scheme.id}'),
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: NidharaCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: <Widget>[
+                          StatusChip(
+                            label: scheme.matchStatus.labelForLanguage(
+                              lang.code,
+                            ),
+                            tone: tone,
+                          ),
+                          StatusChip(
+                            label: scheme.shortTag,
+                            tone: scheme.isGuaranteeScheme
+                                ? StatusTone.info
+                                : StatusTone.neutral,
+                            icon: scheme.isGuaranteeScheme
+                                ? Icons.shield_outlined
+                                : Icons.account_balance_outlined,
+                          ),
+                        ],
                       ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    _RequirementGroup(
-                      title: l10n.schemesSatisfied,
-                      items: scheme.satisfiedRequirements,
-                      icon: Icons.check_circle_outline_rounded,
-                      iconColor: colors.forestGreen,
-                    ),
-                    if (scheme.missingRequirements.isNotEmpty) ...<Widget>[
                       const SizedBox(height: AppSpacing.sm),
-                      _RequirementGroup(
-                        title: l10n.schemesMissing,
-                        items: scheme.missingRequirements,
-                        icon: Icons.pending_actions_rounded,
-                        iconColor: colors.inProgressText,
+                      Text(
+                        scheme.name,
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(color: colors.brandNavy),
                       ),
-                    ],
-                    if (scheme.unverifiedRequirements.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: AppSpacing.sm),
-                      _RequirementGroup(
-                        title: l10n.schemesUnverified,
-                        items: scheme.unverifiedRequirements,
-                        icon: Icons.help_outline_rounded,
-                        iconColor: colors.brandNavy,
+                      const SizedBox(height: 6),
+                      Text(
+                        scheme.purposeForLanguage(lang.code),
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                l10n.schemesNextAction,
-                                style: Theme.of(context).textTheme.labelMedium,
-                              ),
-                              Text(
-                                scheme.nextActionForLanguage(lang.code),
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            ],
+                      if (scheme.verifiedTermsSummary != null) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: colors.subtleMintSurface,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            scheme.verifiedTermsSummary!,
+                            style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    OutlinedButton.icon(
-                      onPressed: () => _openOfficialSource(
-                        context,
-                        scheme.officialSourceUrl,
+                      const SizedBox(height: AppSpacing.md),
+                      _RequirementGroup(
+                        title: l10n.schemesSatisfied,
+                        items: scheme.satisfiedRequirements,
+                        icon: Icons.check_circle_outline_rounded,
+                        iconColor: colors.forestGreen,
                       ),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: Text(
-                        '${l10n.schemesOfficialSource}: ${scheme.officialSourceName}',
+                      if (scheme.missingRequirements.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        _RequirementGroup(
+                          title: l10n.schemesMissing,
+                          items: scheme.missingRequirements,
+                          icon: Icons.pending_actions_rounded,
+                          iconColor: colors.inProgressText,
+                        ),
+                      ],
+                      if (scheme.unverifiedRequirements.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: AppSpacing.sm),
+                        _RequirementGroup(
+                          title: l10n.schemesUnverified,
+                          items: scheme.unverifiedRequirements,
+                          icon: Icons.help_outline_rounded,
+                          iconColor: colors.brandNavy,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  l10n.schemesNextAction,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium,
+                                ),
+                                Text(
+                                  scheme.nextActionForLanguage(lang.code),
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: AppSpacing.sm),
+                      OutlinedButton.icon(
+                        onPressed: () => _openOfficialSource(
+                          context,
+                          scheme.officialSourceUrl,
+                        ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: Text(
+                          '${l10n.schemesOfficialSource}: ${scheme.officialSourceName}',
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

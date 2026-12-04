@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nidhara/app/theme/app_theme.dart';
+import 'package:nidhara/features/authentication/presentation/auth_screen.dart';
 import 'package:nidhara/features/consent/presentation/consent_screen.dart';
 import 'package:nidhara/features/financial_dossier/presentation/application_approval_screen.dart';
 import 'package:nidhara/features/financial_evidence/presentation/financial_evidence_explorer_screen.dart';
@@ -219,5 +220,33 @@ void main() {
       find.text('Offline mode: Changes stay on this device until connected.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('AuthScreen custom keypad enters 10 digits and auto-sends OTP', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrapForTest(const AuthScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0/10'), findsOneWidget);
+    for (final d in <String>[
+      '9',
+      '8',
+      '7',
+      '6',
+      '5',
+      '4',
+      '3',
+      '2',
+      '1',
+      '0',
+    ]) {
+      await tester.tap(find.text(d));
+    }
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter 6-digit OTP'), findsOneWidget);
+    expect(find.text('Change Number'), findsOneWidget);
   });
 }

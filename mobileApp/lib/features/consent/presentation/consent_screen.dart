@@ -7,6 +7,7 @@ import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
+import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
@@ -93,52 +94,65 @@ class ConsentScreen extends ConsumerWidget {
                   icon: Icons.shield_outlined,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                ...items.map((item) {
+                ...items.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final item = entry.value;
                   final granted = consents[item.key] ?? false;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: NidharaCard(
-                      backgroundColor: granted
-                          ? colors.subtleMintSurface
-                          : colors.whiteCard,
-                      borderColor: granted
-                          ? colors.forestGreen
-                          : colors.cardBorder,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Icon(item.icon, color: colors.forestGreen),
-                              const SizedBox(width: AppSpacing.xs),
-                              Expanded(
-                                child: Text(
-                                  item.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
+                  return StaggeredSlideIn(
+                    key: ValueKey<String>('consent-${item.key.name}'),
+                    index: index,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: NidharaCard(
+                        backgroundColor: granted
+                            ? colors.subtleMintSurface
+                            : colors.whiteCard,
+                        borderColor: granted
+                            ? colors.forestGreen
+                            : colors.cardBorder,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Icon(item.icon, color: colors.forestGreen),
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: Text(
+                                    item.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
                                 ),
-                              ),
-                              Switch.adaptive(
-                                value: granted,
-                                onChanged: (val) => ref
-                                    .read(consentProvider.notifier)
-                                    .setConsent(item.key, val),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xxs),
-                          Text(
-                            item.desc,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Shared with: ${item.recipient}',
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(color: colors.brandNavy),
-                          ),
-                        ],
+                                if (granted) ...<Widget>[
+                                  AnimatedSuccessCheck(
+                                    color: colors.forestGreen,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Switch.adaptive(
+                                  value: granted,
+                                  onChanged: (val) => ref
+                                      .read(consentProvider.notifier)
+                                      .setConsent(item.key, val),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.xxs),
+                            Text(
+                              item.desc,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Shared with: ${item.recipient}',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(color: colors.brandNavy),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );

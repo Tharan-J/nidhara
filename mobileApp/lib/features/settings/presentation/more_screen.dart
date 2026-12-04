@@ -6,6 +6,8 @@ import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 
@@ -17,6 +19,7 @@ class MoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final colors = context.nidharaColors;
+    final visitCount = ref.watch(tabVisitProvider.select((m) => m[3] ?? 0));
 
     final items =
         <({IconData icon, String title, String subtitle, String route})>[
@@ -93,77 +96,87 @@ class MoreScreen extends ConsumerWidget {
       body: ListView(
         padding: AppSpacing.screenInsets,
         children: <Widget>[
-          ...items.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-              child: NidharaCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                onTap: () => context.push(item.route),
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: colors.subtleMintSurface,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(item.icon, color: colors.forestGreen),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            item.title,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            item.subtitle,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: colors.secondaryText,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          NidharaCard(
-            backgroundColor: colors.subtleMintSurface,
-            onTap: () => _showHelpDialog(context, l10n.moreHelpSupport),
-            child: Row(
-              children: <Widget>[
-                Icon(Icons.support_agent_rounded, color: colors.brandNavy),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          ...items.asMap().entries.map((entry) {
+            final index = entry.key;
+            final item = entry.value;
+            return StaggeredSlideIn(
+              key: ValueKey<String>('more-$visitCount-$index'),
+              index: index,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: NidharaCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  onTap: () => context.push(item.route),
+                  child: Row(
                     children: <Widget>[
-                      Text(
-                        l10n.moreHelpSupport,
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colors.subtleMintSurface,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(item.icon, color: colors.forestGreen),
                       ),
-                      Text(
-                        'Speak with NIDHARA or view how calculations work.',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              item.title,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.subtitle,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: colors.secondaryText,
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded),
-              ],
+              ),
+            );
+          }),
+          const SizedBox(height: AppSpacing.xs),
+          StaggeredSlideIn(
+            key: ValueKey<String>('more-$visitCount-help'),
+            index: items.length,
+            child: NidharaCard(
+              backgroundColor: colors.subtleMintSurface,
+              onTap: () => _showHelpDialog(context, l10n.moreHelpSupport),
+              child: Row(
+                children: <Widget>[
+                  Icon(Icons.support_agent_rounded, color: colors.brandNavy),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          l10n.moreHelpSupport,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        Text(
+                          'Speak with NIDHARA or view how calculations work.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
             ),
           ),
         ],

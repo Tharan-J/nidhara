@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/app_routes.dart';
+import '../../../../app/theme/app_motion.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/theme_extensions.dart';
@@ -10,6 +11,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../shared/providers/core_providers.dart';
 import '../../../../shared/widgets/financial_widgets.dart';
+import '../../../../shared/widgets/motion_widgets.dart';
 import '../../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../../shared/widgets/nidhara_logo_mark.dart';
 import '../../../../shared/widgets/nidhara_scaffold.dart';
@@ -402,38 +404,41 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                     ),
                     VoiceRipple(
                       isActive: isListening,
-                      size: 92,
+                      size: 144,
+                      micDiameter: 68,
                       color: isListening
                           ? colors.sunriseOrange
                           : colors.forestGreen,
-                      child: Semantics(
-                        button: true,
-                        label: isListening ? 'Stop listening' : l10n.speakNow,
-                        child: Material(
-                          color: isListening
-                              ? colors.sunriseOrange
-                              : colors.forestGreen,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: () {
-                              if (isListening) {
-                                controller.stopListeningAndProcess();
-                              } else {
-                                controller.startListening();
-                              }
-                            },
-                            child: SizedBox(
-                              width: 68,
-                              height: 68,
-                              child: Icon(
-                                isListening
-                                    ? Icons.stop_rounded
-                                    : Icons.mic_rounded,
-                                color: isListening
-                                    ? colors.primaryText
-                                    : Colors.white,
-                                size: 32,
+                      child: TactilePressScale(
+                        child: Semantics(
+                          button: true,
+                          label: isListening ? 'Stop listening' : l10n.speakNow,
+                          child: Material(
+                            color: isListening
+                                ? colors.sunriseOrange
+                                : colors.forestGreen,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                if (isListening) {
+                                  controller.stopListeningAndProcess();
+                                } else {
+                                  controller.startListening();
+                                }
+                              },
+                              child: SizedBox(
+                                width: 68,
+                                height: 68,
+                                child: Icon(
+                                  isListening
+                                      ? Icons.stop_rounded
+                                      : Icons.mic_rounded,
+                                  color: isListening
+                                      ? colors.primaryText
+                                      : Colors.white,
+                                  size: 32,
+                                ),
                               ),
                             ),
                           ),
