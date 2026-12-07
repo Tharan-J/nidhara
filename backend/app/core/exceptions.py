@@ -51,3 +51,11 @@ class ReadOnlyGraphViolationError(ToolExecutionError):
 
 class VerificationWorkflowError(NidharaError):
     """Raised when a Verification Agent verification workflow operation fails."""
+
+
+class CaseAssessmentError(NidharaError):
+    """Raised when a Case Agent assessment or job operation fails."""
+
+
+class CaseVersionImmutableError(CaseAssessmentError):
+    """Raised when attempting to modify or delete a locked case assessment version."""

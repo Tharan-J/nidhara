@@ -656,3 +656,76 @@ class VerificationAuditService:
         if msg.business_id != business_id:
             raise BusinessScopeViolationError("Cross-business agent message access forbidden.")
         return msg
+
+    def list_findings_for_verification(
+        self, *, verification_id: str, business_id: str
+    ) -> list[InvestigationFindingRecord]:
+        """Return all Bravest investigation findings for a verification run, scoped by business_id."""
+        from sqlalchemy import select
+
+        return list(
+            self.db.scalars(
+                select(InvestigationFindingRecord)
+                .where(
+                    InvestigationFindingRecord.verification_id == verification_id,
+                    InvestigationFindingRecord.business_id == business_id,
+                )
+                .order_by(InvestigationFindingRecord.created_at.asc())
+            )
+        )
+
+    def list_conflicts_for_verification(
+        self, *, verification_id: str, business_id: str
+    ) -> list[CrossInvestigationConflictRecord]:
+        """Return all cross-investigation conflicts for a verification run, scoped by business_id."""
+        from sqlalchemy import select
+
+        return list(
+            self.db.scalars(
+                select(CrossInvestigationConflictRecord)
+                .where(
+                    CrossInvestigationConflictRecord.verification_id == verification_id,
+                    CrossInvestigationConflictRecord.business_id == business_id,
+                )
+                .order_by(CrossInvestigationConflictRecord.created_at.asc())
+            )
+        )
+
+    def list_owner_interpretations_for_verification(
+        self, *, verification_id: str, business_id: str
+    ) -> list[OwnerFinancialInterpretationRecord]:
+        """Return all owner financial interpretations for a verification run, scoped by business_id."""
+        from sqlalchemy import select
+
+        return list(
+            self.db.scalars(
+                select(OwnerFinancialInterpretationRecord)
+                .where(
+                    OwnerFinancialInterpretationRecord.verification_id == verification_id,
+                    OwnerFinancialInterpretationRecord.business_id == business_id,
+                )
+                .order_by(OwnerFinancialInterpretationRecord.created_at.asc())
+            )
+        )
+
+    def list_owner_responses_for_verification(
+        self, *, verification_id: str, business_id: str
+    ) -> list[OwnerResponseRecord]:
+        """Return all structured owner responses linked to a verification run, scoped by business_id."""
+        from sqlalchemy import select
+        from app.db.models import ClarificationRequestRecord
+
+        return list(
+            self.db.scalars(
+                select(OwnerResponseRecord)
+                .join(
+                    ClarificationRequestRecord,
+                    OwnerResponseRecord.clarification_id == ClarificationRequestRecord.clarification_id,
+                )
+                .where(
+                    ClarificationRequestRecord.verification_id == verification_id,
+                    OwnerResponseRecord.business_id == business_id,
+                )
+                .order_by(OwnerResponseRecord.created_at.asc())
+            )
+        )

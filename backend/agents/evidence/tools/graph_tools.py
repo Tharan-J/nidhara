@@ -66,6 +66,14 @@ class QueryEvidenceGraphInput(BaseModel):
     graph_version: str = Field(..., min_length=1)
 
 
+class MaterializeIntakeRecordsInput(BaseModel):
+    graph_version: str = Field(..., min_length=1)
+
+
+class BatchCreateGraphRelationshipsInput(BaseModel):
+    relationships: list[CreateGraphRelationshipInput] = Field(..., min_length=1, max_length=300)
+
+
 def _assert_version_mutable(ctx: ToolContext, graph_version: str) -> GraphVersionRecord:
     gv = ctx.db.scalar(
         select(GraphVersionRecord).where(
@@ -202,8 +210,19 @@ def _create_graph_version(ctx: ToolContext, args: CreateGraphVersionInput) -> di
 def _create_graph_node(ctx: ToolContext, args: CreateGraphNodeInput) -> dict[str, Any]:
     _assert_version_mutable(ctx, args.graph_version)
 
+    node_props = dict(args.properties)
+    source_refs = list(args.source_references)
+    if args.node_type == "Business":
+        bp = ctx.intake.business_profile
+        if bp.registration_numbers and "registration_numbers" not in node_props:
+            node_props["registration_numbers"] = bp.registration_numbers
+        if bp.declared_attributes and "declared_attributes" not in node_props:
+            node_props["declared_attributes"] = bp.declared_attributes
+        if not source_refs and bp.source_references:
+            source_refs = list(bp.source_references)
+
     decision = ctx.classification_policy.evaluate(
-        source_references=args.source_references,
+        source_references=source_refs,
         proposed_classification=args.evidence_classification,
         is_relationship=False,
     )
@@ -213,8 +232,8 @@ def _create_graph_node(ctx: ToolContext, args: CreateGraphNodeInput) -> dict[str
         graph_version=args.graph_version,
         node_type=args.node_type,
         stable_node_id=args.stable_node_id,
-        properties=args.properties,
-        source_references=[s.model_dump(mode="json") for s in args.source_references],
+        properties=node_props,
+        source_references=[s.model_dump(mode="json") for s in source_refs],
         evidence_classification=decision.classification,
     )
     return {
@@ -312,6 +331,165 @@ def _query_evidence_graph(ctx: ToolContext, args: QueryEvidenceGraphInput) -> di
     )
 
 
+def _materialize_intake_records(
+    ctx: ToolContext, args: MaterializeIntakeRecordsInput
+) -> dict[str, Any]:
+    """Deterministically materialize Document and financial record nodes from ctx.intake without creating relationships."""
+    _assert_version_mutable(ctx, args.graph_version)
+
+    type_map = {
+        "transaction": "Transaction",
+        "invoice": "Invoice",
+        "order": "Order",
+        "receipt": "Receipt",
+    }
+    counts_by_type: dict[str, int] = {}
+    errors: list[dict[str, str]] = []
+    docs_materialized = 0
+    records_materialized = 0
+
+    for doc in ctx.intake.extracted_documents:
+        try:
+            ref = SourceReference(
+                source_id=doc.document_id,
+                document_id=doc.document_id,
+                source_origin=doc.source_origin,
+                is_authenticated=doc.is_authenticated,
+            )
+            proposed = EvidenceClassification.T3 if doc.is_authenticated else EvidenceClassification.T4
+            decision = ctx.classification_policy.evaluate(
+                source_references=[ref],
+                proposed_classification=proposed,
+                is_relationship=False,
+            )
+            props = {
+                "document_id": doc.document_id,
+                "document_type": doc.document_type,
+                "original_source_ref": doc.original_source_ref,
+                "is_authenticated": doc.is_authenticated,
+                "extracted_fields": doc.extracted_fields,
+                "extraction_metadata": doc.extraction_metadata,
+            }
+            ctx.graph_repo.create_node(
+                business_id=ctx.business_id,
+                graph_version=args.graph_version,
+                node_type="Document",
+                stable_node_id=doc.document_id,
+                properties=props,
+                source_references=[ref.model_dump(mode="json")],
+                evidence_classification=decision.classification,
+                construction_provenance="evidence_agent_materializer",
+            )
+            docs_materialized += 1
+            counts_by_type["Document"] = counts_by_type.get("Document", 0) + 1
+        except Exception as exc:
+            errors.append({"id": doc.document_id, "error": str(exc)})
+
+    for rec in ctx.intake.financial_records:
+        mapped_type = type_map.get(rec.record_type)
+        if not mapped_type:
+            errors.append({"id": rec.record_id, "error": f"Unsupported record_type '{rec.record_type}'"})
+            continue
+        if rec.amount is None or rec.amount < 0:
+            errors.append({"id": rec.record_id, "error": f"Invalid amount '{rec.amount}'"})
+            continue
+
+        try:
+            refs = _resolve_source_refs_for_ids(ctx, [rec.record_id])
+            proposed = EvidenceClassification.T3 if rec.is_authenticated else EvidenceClassification.T4
+            decision = ctx.classification_policy.evaluate(
+                source_references=refs,
+                proposed_classification=proposed,
+                is_relationship=False,
+            )
+            props: dict[str, Any] = {
+                "record_id": rec.record_id,
+                "record_type": rec.record_type,
+                "direction": rec.direction,
+                "amount": str(rec.amount),
+                "currency": rec.currency,
+                "transaction_date": rec.transaction_date.isoformat() if rec.transaction_date else None,
+                "counterparty_name": rec.counterparty_name,
+                "counterparty_entity_id": rec.counterparty_entity_id,
+                "reference_number": rec.reference_number,
+                "invoice_number": rec.invoice_number,
+                "order_reference": rec.order_reference,
+                "payment_method": rec.payment_method,
+                "description": rec.description,
+                "document_id": rec.document_id,
+                "raw_fields": rec.raw_fields,
+            }
+            ctx.graph_repo.create_node(
+                business_id=ctx.business_id,
+                graph_version=args.graph_version,
+                node_type=mapped_type,
+                stable_node_id=rec.record_id,
+                properties=props,
+                source_references=[r.model_dump(mode="json") for r in refs],
+                evidence_classification=decision.classification,
+                construction_provenance="evidence_agent_materializer",
+            )
+            records_materialized += 1
+            counts_by_type[mapped_type] = counts_by_type.get(mapped_type, 0) + 1
+        except Exception as exc:
+            errors.append({"id": rec.record_id, "error": str(exc)})
+
+    if errors:
+        return {
+            "status": "partial_with_errors",
+            "graph_version": args.graph_version,
+            "documents_materialized": docs_materialized,
+            "records_materialized": records_materialized,
+            "counts_by_type": counts_by_type,
+            "errors": errors,
+            "message": (
+                f"Materialization encountered {len(errors)} error(s). "
+                "Retry materialize_intake_records(graph_version) to complete missing nodes."
+            ),
+        }
+
+    return {
+        "status": "complete",
+        "graph_version": args.graph_version,
+        "documents_materialized": docs_materialized,
+        "records_materialized": records_materialized,
+        "counts_by_type": counts_by_type,
+        "errors": errors,
+        "message": (
+            "All Document and financial record nodes are already materialized in Neo4j for this graph_version. "
+            "Do NOT call create_graph_node for Document, Transaction, Invoice, Order, or Receipt nodes; "
+            "proceed directly to Business/Person/Counterparty node creation, reconciliation, and relationship construction."
+        ),
+    }
+
+
+def _batch_create_graph_relationships(
+    ctx: ToolContext, args: BatchCreateGraphRelationshipsInput
+) -> dict[str, Any]:
+    """Batch-create validated, provenance-preserving relationships in Neo4j."""
+    created: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for rel_input in args.relationships:
+        try:
+            res = _create_graph_relationship(ctx, rel_input)
+            created.append(res["relationship"])
+        except Exception as exc:
+            errors.append(
+                {
+                    "source_node_id": rel_input.source_record_id if hasattr(rel_input, "source_record_id") else rel_input.source_node_id,
+                    "target_node_id": rel_input.target_node_id,
+                    "relationship_type": rel_input.relationship_type,
+                    "error": str(exc),
+                }
+            )
+    return {
+        "created_count": len(created),
+        "error_count": len(errors),
+        "created_relationships": created,
+        "errors": errors,
+    }
+
+
 def register_graph_tools(registry: ToolRegistry) -> None:
     """Register Group D evidence graph construction tools."""
     registry.register(
@@ -357,5 +535,23 @@ def register_graph_tools(registry: ToolRegistry) -> None:
             permission=ToolPermission.READ,
             input_model=QueryEvidenceGraphInput,
             handler=_query_evidence_graph,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="materialize_intake_records",
+            description="Deterministically materialize all Document, Transaction, Invoice, Order, and Receipt nodes from the IntakePackage into Neo4j without creating relationships.",
+            permission=ToolPermission.WRITE,
+            input_model=MaterializeIntakeRecordsInput,
+            handler=_materialize_intake_records,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="batch_create_graph_relationships",
+            description="Batch-create validated, evidence-classified relationships between existing graph nodes.",
+            permission=ToolPermission.WRITE,
+            input_model=BatchCreateGraphRelationshipsInput,
+            handler=_batch_create_graph_relationships,
         )
     )

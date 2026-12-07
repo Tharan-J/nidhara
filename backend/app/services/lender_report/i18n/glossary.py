@@ -1,0 +1,166 @@
+"""Shared financial terminology glossary and protected official terms across all six languages."""
+
+PROTECTED_OFFICIAL_TERMS: tuple[str, ...] = (
+    "Udyam",
+    "Udyam Registration",
+    "Udyam Registration Number",
+    "Aadhaar",
+    "PAN",
+    "GST",
+    "MSME",
+    "PMMY",
+    "MUDRA",
+    "PMEGP",
+    "CGTMSE",
+    "Stand-Up India",
+)
+
+# Known erroneous LLM transliteration stems/variants that must be rejected
+# when they appear in registration / official-identifier context.
+FORBIDDEN_TERM_SUBSTITUTIONS: dict[str, tuple[str, ...]] = {
+    "Udyam": (
+        "உத்வேக",  # catches உத்வேகம், உத்வேக, உத்வேகத், உத்வேகத்தின், etc.
+        "उद्यमशीलता",
+        "ഉത്സാഹ",
+        "ಉತ್ಸಾಹ",
+        "ఉత్సాహ",
+    ),
+}
+
+# Context cues indicating an official registration/identifier context (case-insensitive)
+REGISTRATION_CONTEXT_CUES: tuple[str, ...] = (
+    "udyam",
+    "udyam-",
+    "msme",
+    "registration",
+    "register",
+    "certificate",
+    "number",
+    "பதிவு",
+    "எண்",
+    "சான்றிதழ்",
+    "पंजीकरण",
+    "रजिस्ट्रेशन",
+    "संख्या",
+    "രജിസ്ട്രേഷൻ",
+    "നമ്പർ",
+    "നോಂದಣಿ",
+    "ಸಂಖ್ಯೆ",
+    "నమోదు",
+    "సంఖ్య",
+)
+
+FINANCIAL_GLOSSARY: dict[str, dict[str, str]] = {
+    "operating_revenue": {
+        "en": "Operating Revenue",
+        "ta": "செயல்பாட்டு வருவாய் (Operating Revenue)",
+        "ml": "പ്രവർത്തന വരുമാനം (Operating Revenue)",
+        "hi": "परिचालन राजस्व (Operating Revenue)",
+        "kn": "ಕಾರ್ಯಾಚರಣೆ ಆದಾಯ (Operating Revenue)",
+        "te": "నిర్వహణ ఆదాయం (Operating Revenue)",
+    },
+    "cash_operating_inflows": {
+        "en": "Cash Operating Inflows",
+        "ta": "ரொக்க செயல்பாட்டு வரவுகள்",
+        "ml": "പണ പ്രവർത്തന വരവുകൾ",
+        "hi": "नकद परिचालन अंतर्प्रवाह",
+        "kn": "ನಗದು ಕಾರ್ಯಾಚರಣೆ ಒಳಹರಿವು",
+        "te": "నగదు నిర్వహణ రాబడులు",
+    },
+    "cogs": {
+        "en": "Cost of Goods Sold (COGS)",
+        "ta": "விற்பனை செய்யப்பட்ட பொருட்களின் செலவு (COGS)",
+        "ml": "വിറ്റ സാധനങ്ങളുടെ ചെലവ് (COGS)",
+        "hi": "बिके माल की लागत (COGS)",
+        "kn": "ಮಾರಾಟವಾದ ಸರಕುಗಳ ವೆಚ್ಚ (COGS)",
+        "te": "అమ్మిన వస్తువుల వ్యయం (COGS)",
+    },
+    "gross_profit_loss": {
+        "en": "Gross Profit / (Loss)",
+        "ta": "மொத்த லாபம் / (நஷ்டம்)",
+        "ml": "മൊത്ത ലാഭം / (നഷ്ടം)",
+        "hi": "सकल लाभ / (हानि)",
+        "kn": "ಒಟ್ಟು ಲಾಭ / (ನಷ್ಟ)",
+        "te": "స్థూల లాభం / (నష్టం)",
+    },
+    "operating_expenses": {
+        "en": "Operating Expenses",
+        "ta": "செயல்பாட்டு செலவுகள்",
+        "ml": "പ്രവർത്തന ചെലവുകൾ",
+        "hi": "परिचालन व्यय",
+        "kn": "ಕಾರ್ಯಾಚರಣೆ ವೆಚ್ಚಗಳು",
+        "te": "నిర్వహణ వ్యయాలు",
+    },
+    "working_capital": {
+        "en": "Working Capital",
+        "ta": "நடைமுறை மூலதனம்",
+        "ml": "പ്രവർത്തന മൂലധനം",
+        "hi": "कार्यशील पूंजी",
+        "kn": "ಕಾರ್ಯನಿರ್ವಹಣಾ ಬಂಡವಾಳ",
+        "te": "నిర్వహణ మూలధనం",
+    },
+    "existing_liabilities": {
+        "en": "Existing Liabilities",
+        "ta": "தற்போதுள்ள கடன்கள் மற்றும் பொறுப்புகள்",
+        "ml": "നിലവിലുള്ള ബാധ്യതകൾ",
+        "hi": "मौजूदा देनदारियां",
+        "kn": "ಪ್ರಸ್ತುತ ಹೊಣೆಗಾರಿಕೆಗಳು",
+        "te": "ప్రస్తుత అప్పులు మరియు బాధ్యతలు",
+    },
+    "proposed_emi": {
+        "en": "Proposed Loan EMI",
+        "ta": "முன்மொழியப்பட்ட கடன் மாதாந்திர தவணை (EMI)",
+        "ml": "നിർദ്ദേശിത വായ്പാ പ്രതിമാസ തവണ (EMI)",
+        "hi": "प्रस्तावित ऋण मासिक किस्त (EMI)",
+        "kn": "ಪ್ರಸ್ತಾವಿತ ಸಾಲದ ಮಾಸಿಕ ಕಂತು (EMI)",
+        "te": "ప్రతిపాదిత రుణ నెలవారీ వాయిదా (EMI)",
+    },
+    "repayment_capacity": {
+        "en": "Repayment Capacity",
+        "ta": "திருப்பிச் செலுத்தும் திறன்",
+        "ml": "തിരിച്ചടവ് ശേഷി",
+        "hi": "चुकौती क्षमता",
+        "kn": "ಮರುಪಾವತಿ ಸಾಮರ್ಥ್ಯ",
+        "te": "తిరిగి చెల్లించే సామర్థ్యం",
+    },
+    "customer_advances": {
+        "en": "Customer Advances",
+        "ta": "வாடிக்கையாளர் முன்பணம்",
+        "ml": "ഉപഭോക്തൃ അഡ്വാൻസുകൾ",
+        "hi": "ग्राहक अग्रिम राशि",
+        "kn": "ಗ್ರಾಹಕ ಮುಂಗಡಗಳು",
+        "te": "కస్టమర్ అడ్వాన్సులు",
+    },
+    "pending_orders": {
+        "en": "Pending / In-Progress Orders",
+        "ta": "நிலுவையில் / செயல்பாட்டில் உள்ள ஆர்டர்கள்",
+        "ml": "തീർപ്പാകാത്ത / പുരോഗതിയിലുള്ള ഓർഡറുകൾ",
+        "hi": "लंबित / प्रगतिशील ऑर्डर",
+        "kn": "ಬಾಕಿ ಇರುವ / ಪ್ರಗತಿಯಲ್ಲಿರುವ ಆರ್ಡರ್‌ಗಳು",
+        "te": "పెండింగ్ / ప్రోగ్రెస్‌లో ఉన్న ఆర్డర్లు",
+    },
+    "inventory": {
+        "en": "Inventory",
+        "ta": "சரக்கு இருப்பு",
+        "ml": "സ്റ്റോക്ക് / ഇൻവെന്ററി",
+        "hi": "माल सूची (इन्वेंटरी)",
+        "kn": "ದಾಸ್ತಾನು",
+        "te": "సరుకు నిల్వ",
+    },
+    "business_continuity": {
+        "en": "Business Continuity",
+        "ta": "வணிக தொடர்ச்சி",
+        "ml": "ബിസിനസ് തുടർച്ച",
+        "hi": "व्यवसाय निरंतरता",
+        "kn": "ವ್ಯವಹಾರ ನಿರಂತರತೆ",
+        "te": "వ్యాపార కొనసాగింపు",
+    },
+    "scheme_eligibility": {
+        "en": "Scheme Eligibility",
+        "ta": "திட்ட தகுதி",
+        "ml": "പദ്ധതി യോഗ്യത",
+        "hi": "योजना पात्रता",
+        "kn": "ಯೋಜನೆ ಅರ್ಹತೆ",
+        "te": "పథకం అర్ಹత",
+    },
+}

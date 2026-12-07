@@ -1,5 +1,6 @@
 """Independent LangGraph investigation subgraph for Verification Agent logical threads."""
 
+import time
 from typing import Any
 from langgraph.graph import END, StateGraph
 
@@ -8,6 +9,7 @@ from agents.verification.prompts.tool_guide import VERIFICATION_AGENT_TOOL_GUIDE
 from agents.verification.state import InvestigationThreadState
 from agents.verification.tools.registry import VerificationToolContext, VerificationToolRegistry
 from app.core.config import get_settings
+from app.core.exceptions import AgentExecutionLimitError
 from app.core.logging import get_logger
 from app.llm.base import LLMProviderAdapter
 from app.llm.usage_tracker import LLMUsageTracker
@@ -21,9 +23,15 @@ def build_investigation_subgraph(
     registry: VerificationToolRegistry,
     ctx: VerificationToolContext,
     usage_tracker: LLMUsageTracker,
+    deadline_monotonic: float | None = None,
 ):
     """Compile an isolated LangGraph subgraph for one logical investigation thread."""
     settings = get_settings()
+    deadline = (
+        deadline_monotonic
+        if deadline_monotonic is not None
+        else (time.monotonic() + float(settings.verification_agent_execution_timeout_seconds))
+    )
     system_instruction = (
         f"[Nidhara Verification Agent System Prompt v{SYSTEM_PROMPT_VERSION} | Tool Guide v{TOOL_GUIDE_VERSION}]\n\n"
         f"{VERIFICATION_AGENT_SYSTEM_PROMPT}\n\n"
@@ -32,6 +40,10 @@ def build_investigation_subgraph(
     tool_defs = registry.get_llm_tool_definitions()
 
     def reason_node(state: InvestigationThreadState) -> dict[str, Any]:
+        if time.monotonic() > deadline:
+            raise AgentExecutionLimitError(
+                f"Bravest investigation thread '{state['thread_id']}' exceeded execution deadline."
+            )
         if state["iterations"] >= settings.verification_agent_max_thread_iterations:
             return {
                 "pending_tool_calls": [],
@@ -77,6 +89,11 @@ def build_investigation_subgraph(
         calls_executed = 0
 
         for tc in state["pending_tool_calls"]:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AgentExecutionLimitError(
+                    f"Bravest investigation thread '{state['thread_id']}' exceeded execution deadline."
+                )
             if state["tool_calls_count"] + calls_executed >= settings.verification_agent_max_tool_calls:
                 break
             result = registry.execute(
@@ -84,6 +101,7 @@ def build_investigation_subgraph(
                 tool_name=tc["name"],
                 raw_args=tc.get("arguments", {}),
                 iteration=state["iterations"],
+                timeout_seconds=min(float(settings.verification_agent_tool_timeout_seconds), remaining),
             )
             tool_results.append(
                 {

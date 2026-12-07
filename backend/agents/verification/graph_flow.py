@@ -1,6 +1,7 @@
 """Main LangGraph coordinator for Nidhara Verification Agent."""
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import time
 from typing import Any, Callable
 from langgraph.graph import END, StateGraph
 from sqlalchemy import select
@@ -12,6 +13,7 @@ from agents.verification.state import InvestigationThreadState, VerificationWork
 from agents.verification.subgraph import build_investigation_subgraph
 from agents.verification.tools.registry import VerificationToolContext, VerificationToolRegistry
 from app.core.config import get_settings
+from app.core.exceptions import AgentExecutionLimitError
 from app.core.logging import get_logger
 from app.db.models import (
     CrossInvestigationConflictRecord,
@@ -226,9 +228,15 @@ def build_verification_coordinator_graph(
     session_factory: Callable[[], Session] | None = None,
     neo4j_client: Any = None,
     evidence_llm: LLMProviderAdapter | None = None,
+    deadline_monotonic: float | None = None,
 ):
     """Compile the main Verification Agent Audit Coordinator LangGraph."""
     settings = get_settings()
+    deadline = (
+        deadline_monotonic
+        if deadline_monotonic is not None
+        else (time.monotonic() + float(settings.verification_agent_execution_timeout_seconds))
+    )
     coordinator_instruction = (
         f"[Nidhara Verification Agent Coordinator v{SYSTEM_PROMPT_VERSION} | Tool Guide v{TOOL_GUIDE_VERSION}]\n\n"
         f"{VERIFICATION_AGENT_SYSTEM_PROMPT}\n\n"
@@ -236,6 +244,8 @@ def build_verification_coordinator_graph(
     )
 
     def plan_investigation_node(state: VerificationWorkflowState) -> dict[str, Any]:
+        if time.monotonic() > deadline:
+            raise AgentExecutionLimitError("Bravest coordinator exceeded execution deadline before planning.")
         audit_service = VerificationAuditService(db)
         overview = graph_reader.get_graph_overview(
             business_id=state["business_id"],
@@ -341,6 +351,7 @@ def build_verification_coordinator_graph(
             registry=registry,
             ctx=ctx,
             usage_tracker=usage_tracker,
+            deadline_monotonic=deadline,
         )
 
         resumed_clar = state.get("resumed_clarification_context")

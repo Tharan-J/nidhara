@@ -7,6 +7,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import ToolExecutionError
 from app.core.logging import get_logger
 from app.db.models import ToolExecutionTraceRecord
@@ -48,6 +49,7 @@ class ToolContext:
     cross_examination_response: dict[str, Any] | None = None
     proposed_entity_relationships: list[dict[str, Any]] = field(default_factory=list)
     proposed_transaction_relationships: list[dict[str, Any]] = field(default_factory=list)
+    tool_timeout_seconds: float | None = None
 
 
 @dataclass
@@ -140,9 +142,19 @@ class ToolRegistry:
         tool_name: str,
         raw_args: dict[str, Any],
         iteration: int,
+        timeout_seconds: float | None = None,
     ) -> dict[str, Any]:
         """Validate permissions & inputs, run tool, and persist an execution trace."""
         start = time.monotonic()
+        effective_timeout = (
+            float(timeout_seconds)
+            if timeout_seconds is not None
+            else (
+                float(ctx.tool_timeout_seconds)
+                if ctx.tool_timeout_seconds is not None
+                else float(get_settings().evidence_agent_tool_timeout_seconds)
+            )
+        )
         spec = self._tools.get(tool_name)
         if spec is None:
             self._record_trace(
@@ -190,7 +202,21 @@ class ToolRegistry:
 
         try:
             result = spec.handler(ctx, validated_args)
-            duration_ms = int((time.monotonic() - start) * 1000)
+            elapsed = time.monotonic() - start
+            duration_ms = int(elapsed * 1000)
+            if elapsed > effective_timeout:
+                msg = f"Tool '{tool_name}' exceeded timeout of {effective_timeout:.2f}s (elapsed {elapsed:.2f}s)."
+                self._record_trace(
+                    ctx=ctx,
+                    iteration=iteration,
+                    tool_name=tool_name,
+                    args=raw_args,
+                    result=None,
+                    status="TIMEOUT",
+                    error_message=msg,
+                    duration_ms=duration_ms,
+                )
+                return {"error": msg}
             self._record_trace(
                 ctx=ctx,
                 iteration=iteration,
@@ -202,6 +228,20 @@ class ToolRegistry:
                 duration_ms=duration_ms,
             )
             return result
+        except TimeoutError as exc:
+            duration_ms = int((time.monotonic() - start) * 1000)
+            msg = f"Tool '{tool_name}' timed out: {exc}"
+            self._record_trace(
+                ctx=ctx,
+                iteration=iteration,
+                tool_name=tool_name,
+                args=raw_args,
+                result=None,
+                status="TIMEOUT",
+                error_message=msg,
+                duration_ms=duration_ms,
+            )
+            return {"error": msg}
         except ToolExecutionError as exc:
             duration_ms = int((time.monotonic() - start) * 1000)
             self._record_trace(

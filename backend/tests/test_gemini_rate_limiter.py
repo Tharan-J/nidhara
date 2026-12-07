@@ -140,6 +140,75 @@ class TestGeminiRateLimiterAndRetry(unittest.TestCase):
         )
         c2 = classify_gemini_error(err_daily)
         self.assertFalse(c2.retryable)
+        self.assertEqual(c2.error_category, "daily_or_billing_quota")
+
+    def test_tpm_429_with_billing_boilerplate_is_retryable(self):
+        clk = _FakeClock()
+        limiter = GeminiRateLimiter(max_requests_per_minute=10, min_interval_seconds=0.0, clock=clk.time, sleeper=clk.sleep)
+        err_tpm = _FakeAPIError(
+            429,
+            "You exceeded your current quota, please check your plan and billing details. "
+            "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, "
+            "limit: 250000, model: gemini-3.5-flash-lite. Please retry in 3.34s.",
+            details={
+                "error": {
+                    "code": 429,
+                    "details": [
+                        {
+                            "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                            "violations": [{"quotaId": "GenerateContentInputTokensPerModelPerMinute-FreeTier"}],
+                        },
+                        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "3s"},
+                    ],
+                }
+            },
+        )
+        c = classify_gemini_error(err_tpm)
+        self.assertTrue(c.retryable)
+        self.assertEqual(c.error_category, "transient_rate_limit")
+        self.assertEqual(c.google_retry_delay_s, 3.0)
+
+        fake_client = _FakeGenAIClient([err_tpm, _ok_response("TPM recovered")])
+        adapter = GeminiProviderAdapter(rate_limiter=limiter, client=fake_client, sleeper=clk.sleep)
+        resp = adapter.generate_with_tools(
+            system_instruction="sys",
+            messages=[{"role": "user", "content": "hi"}],
+            tools=[],
+        )
+        self.assertEqual(resp.text, "TPM recovered")
+        self.assertEqual(resp.retry_count, 1)
+        self.assertEqual(fake_client.models.calls, 2)
+        self.assertGreaterEqual(clk.sleeps[0], 3.0)
+
+    def test_permanent_daily_quota_not_retried_and_carries_category(self):
+        clk = _FakeClock()
+        limiter = GeminiRateLimiter(max_requests_per_minute=10, min_interval_seconds=0.0, clock=clk.time, sleeper=clk.sleep)
+        err_daily = _FakeAPIError(
+            429,
+            "You exceeded your current quota, please check your plan and billing details.",
+            details={
+                "error": {
+                    "code": 429,
+                    "details": [
+                        {
+                            "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                            "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}],
+                        }
+                    ],
+                }
+            },
+        )
+        fake_client = _FakeGenAIClient([err_daily, _ok_response("Should not reach")])
+        adapter = GeminiProviderAdapter(rate_limiter=limiter, client=fake_client, sleeper=clk.sleep)
+        with self.assertRaises(LLMProviderError) as ctx:
+            adapter.generate_with_tools(
+                system_instruction="sys",
+                messages=[{"role": "user", "content": "hi"}],
+                tools=[],
+            )
+        self.assertEqual(fake_client.models.calls, 1)
+        self.assertEqual(getattr(ctx.exception, "error_category", None), "daily_or_billing_quota")
+        self.assertEqual(getattr(ctx.exception, "retry_count", None), 0)
 
     def test_successful_retry_after_transient_429(self):
         clk = _FakeClock()

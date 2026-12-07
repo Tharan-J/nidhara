@@ -1,6 +1,7 @@
 """Verification Agent Agent Runtime — orchestrates LangGraph verification, persistence, and resume."""
 
 from datetime import datetime
+import time
 from typing import Any, Callable
 import uuid
 from sqlalchemy import desc, select
@@ -66,6 +67,7 @@ class VerificationAgentRuntime:
         llm: LLMProviderAdapter | None = None,
         evidence_llm: LLMProviderAdapter | None = None,
         session_factory: Callable[[], Session] | None = None,
+        deadline_monotonic: float | None = None,
     ) -> VerificationRunRecord:
         """Start Verification Agent verification for a submitted Evidence Agent VerificationPackage."""
         stmt = select(VerificationPackageRecord).where(
@@ -106,6 +108,11 @@ class VerificationAgentRuntime:
             session_factory=session_factory,
             neo4j_client=self.neo4j_client,
             evidence_llm=evidence_llm,
+            deadline_monotonic=(
+                deadline_monotonic
+                if deadline_monotonic is not None
+                else (time.monotonic() + float(settings.verification_agent_execution_timeout_seconds))
+            ),
         )
 
         initial_state: VerificationWorkflowState = {
@@ -176,6 +183,7 @@ class VerificationAgentRuntime:
         llm: LLMProviderAdapter | None = None,
         evidence_llm: LLMProviderAdapter | None = None,
         session_factory: Callable[[], Session] | None = None,
+        deadline_monotonic: float | None = None,
     ) -> VerificationRunRecord:
         """Resume a paused Verification Agent run after Intake Agent supplies an actual owner response."""
         run = self.db.scalar(
@@ -440,6 +448,11 @@ class VerificationAgentRuntime:
             session_factory=session_factory,
             neo4j_client=self.neo4j_client,
             evidence_llm=evidence_llm,
+            deadline_monotonic=(
+                deadline_monotonic
+                if deadline_monotonic is not None
+                else (time.monotonic() + float(settings.verification_agent_execution_timeout_seconds))
+            ),
         )
         remaining_pending = get_pending_clarification_ids(
             self.db,

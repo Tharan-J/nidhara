@@ -1,0 +1,1807 @@
+{
+  "case_reference": "NID-CASE-013",
+  "application_date": "2026-12-06",
+  "intake_session": {
+    "session_id": "INTAKE-NID-013-20261206",
+    "channel": "voice_assisted_interview",
+    "primary_language": "ta-IN",
+    "mixed_terms_language": "en-IN",
+    "interview_date": "2026-12-06",
+    "status": "COMPLETED",
+    "total_turns": 14
+  },
+  "conversation_history": [
+    {
+      "turn_id": "TURN-001",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "applicant_identity_and_household",
+      "utterance": "வணக்கம் மீனாட்சி அம்மா. நான் நிதாரா Intake Agent. உங்க கடன் விண்ணப்பத்துக்காக உங்க குடும்பம் மற்றும் தொழில் விவரங்களை பதிவு பண்ணலாமா? உங்க வயசு, படிப்பு, வீட்ல எத்தனை பேர் இருக்கீங்க?",
+      "english_gloss": "Hello Meenakshi amma. I am the Nidhara Intake Agent. Shall we record your family and business details for your loan application? Your age, education, and household members?"
+    },
+    {
+      "turn_id": "TURN-002",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "applicant_identity_and_household",
+      "utterance": "வணக்கம் தம்பி. என் பேரு மீனாட்சி, வயசு 38. 10வது வரைக்கும் படிச்சிருக்கேன். குனியமுத்தூர் மாரியம்மன் கோயில் தெருவுல இருக்கோம். வீட்ல 4 பேர் — நானும், என் வீட்டுக்காரரும், ரெண்டு பசங்களும். அவர் ஒரு தனியார் textile mill-ல வேலை செய்றார், மாசம் 18,000 ரூபாய் கிட்ட சம்பளம். வீட்டு செலவு மாசம் 14,500 ரூபாய் கிட்ட ஆகும்.",
+      "english_gloss": "Hello. My name is Meenakshi, age 38. Studied up to 10th. We live on Mariamman Koil Street, Kuniyamuthur. 4 members at home — me, my husband, and two children. He works in a private textile mill, earns around Rs 18,000/month. Household expenses are around Rs 14,500/month."
+    },
+    {
+      "turn_id": "TURN-003",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "business_history_and_activities",
+      "utterance": "உங்க தையல் கடை பேரு என்ன, எப்போ ஆரம்பிச்சீங்க? என்னென்ன வேலை செய்றீங்க, கடை வாடகை எவ்வளவு?",
+      "english_gloss": "What is your tailoring shop name, when did you start, what work do you do, and what is the shop rent?"
+    },
+    {
+      "turn_id": "TURN-004",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "business_history_and_activities",
+      "utterance": "2019-ல ஆரம்பிச்சேன், 'Sri Meenakshi Tailoring Works'. மார்க்கெட் ரோடுல வாடகை கடை, மாசம் 6,500 ரூபாய் வாடகை. பிளவுஸ் தைக்கிறது, alteration, school uniform orders, அப்புறம் women's garments பண்றோம். மாசம் 26 நாள் காலைல 9:30-ல இருந்து ராத்திரி 7:30 வரைக்கும் கடை இருக்கும். Udyam registration-ம் trade licence-ம் இருக்கு.",
+      "english_gloss": "Started in 2019, 'Sri Meenakshi Tailoring Works'. Rented shop on Market Road, Rs 6,500/month rent. Blouse stitching, alterations, school uniform orders, and women's garments. Open 26 days/month, 9:30 AM to 7:30 PM. Have Udyam registration and trade licence."
+    },
+    {
+      "turn_id": "TURN-005",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "employees_and_wages",
+      "utterance": "கடையில எத்தனை பேர் வேலை செய்றாங்க? அவங்களுக்கு சம்பளம் எவ்வளவு, எப்படி கொடுக்குறீங்க?",
+      "english_gloss": "How many people work in the shop? How much and how do you pay their wages?"
+    },
+    {
+      "turn_id": "TURN-006",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "employees_and_wages",
+      "utterance": "ரெண்டு பேர் இருக்காங்க. கவிதா full-time tailor, மாசம் 11,000 ரூபாய் bank-ல NEFT பண்றேன். சங்கீதா part-time helper, மாசம் 5,500 ரூபாய் கையில cash-ஆ கொடுத்துடுவேன்.",
+      "english_gloss": "Two workers. Kavitha is full-time tailor, Rs 11,000/month paid via bank NEFT. Sangeetha is part-time helper, Rs 5,500/month paid in cash."
+    },
+    {
+      "turn_id": "TURN-007",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "sales_channels_and_expenses",
+      "utterance": "வாடிக்கையாளர்கள் எப்படி வராங்க? மாசம் தோராயமா எவ்வளவு வியாபாரம் ஆகும், கடை செலவுகள் என்னென்ன இருக்கு?",
+      "english_gloss": "How do customers come? Roughly how much business do you do per month, and what are your shop expenses?"
+    },
+    {
+      "turn_id": "TURN-008",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "sales_channels_and_expenses",
+      "utterance": "Walk-in customers, பழைய customers, WhatsApp referrals, அப்புறம் school uniform orders. எந்த ஒரு customer-மும் 15% மேல இருக்க மாட்டாங்க. மாசம் ஒரு 65,000 கிட்ட வியாபாரம் ஆகும், 25,000 கிட்ட மிச்சம் நிக்கும்னு நினைக்கிறேன். எல்லா பணமும் bank-ல போடுறதில்ல, நோட்ல எழுதுவேன். மின்சார பில் 1,850–2,750, transport ஒரு 2,500, மிஷின் maintenance 800–2,500, வீட்டுக்கு 8,000–12,000 கையில எடுத்துப்பேன்.",
+      "english_gloss": "Walk-in, repeat customers, WhatsApp referrals, and school uniform orders. No single customer exceeds 15%. Roughly Rs 65,000/month business and Rs 25,000 savings I think. Not all money goes to bank, I note it in my notebook. Electricity Rs 1,850–2,750, transport ~Rs 2,500, machine maintenance Rs 800–2,500, household withdrawal Rs 8,000–12,000."
+    },
+    {
+      "turn_id": "TURN-009",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "suppliers_and_existing_borrowings",
+      "utterance": "துணி, நூல் எங்க வாங்குறீங்க? அப்புறம் இப்போ உங்களுக்கு ஏதாவது கடன் அல்லது குடும்பத்தில வாங்குன பணம் இருக்கா?",
+      "english_gloss": "Where do you buy fabric and thread? Also, do you currently have any loans or family borrowings?"
+    },
+    {
+      "turn_id": "TURN-010",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "suppliers_and_existing_borrowings",
+      "utterance": "Sri Venkateswara Textiles, Kovai Threads & Accessories, Raja Cloth Stores-ல வாங்குறேன். மகளிர் சுய உதவி குழுவுல (SHG) 2025 ஏப்ரல்-ல 1 லட்சம் கடன் வாங்கினேன், மாசம் 5,000 கட்டுறேன், இப்போ 42,000 பாக்கி இருக்கு. என் தம்பி R Suresh கிட்ட ஜூன்-ல துணி வாங்க 50,000 வாங்கியிருந்தேன், இப்போ 20,000 கிட்ட பாக்கி இருக்கும். வேற எந்த bank கடனும் இல்ல.",
+      "english_gloss": "I buy from Sri Venkateswara Textiles, Kovai Threads & Accessories, and Raja Cloth Stores. Took an SHG loan of Rs 1,00,000 in April 2025, paying Rs 5,000/month, Rs 42,000 outstanding. Borrowed Rs 50,000 from my brother R Suresh in June for fabric, ~Rs 20,000 remaining. No other bank loans."
+    },
+    {
+      "turn_id": "TURN-011",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "assets_and_inventory",
+      "utterance": "கடையில என்னென்ன மிஷின், சொத்துக்கள் இருக்கு? துணி stock எவ்வளவு இருக்கும்?",
+      "english_gloss": "What machines and assets are in the shop? Roughly how much fabric stock do you have?"
+    },
+    {
+      "turn_id": "TURN-012",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "assets_and_inventory",
+      "utterance": "3 single-needle sewing machine (42,000), 1 overlock machine (18,000), cutting table (8,000), iron & finishing equipment (4,500) எல்லாம் சொந்தமா இருக்கு. ஜூன் 1-ல 38,000 stock இருந்தது, நவம்பர் 30-ல 52,000 மதிப்புள்ள துணி, நூல் இருக்குனு தோராயமா மதிப்பிட்டு இருக்கேன்.",
+      "english_gloss": "Own 3 single-needle machines (42,000), 1 overlock (18,000), cutting table (8,000), iron & finishing equipment (4,500). Estimated stock was Rs 38,000 on Jun 1 and Rs 52,000 on Nov 30."
+    },
+    {
+      "turn_id": "TURN-013",
+      "speaker": "intake_agent",
+      "language": "ta-IN",
+      "topic": "loan_requirement_and_documents",
+      "utterance": "இப்போ எவ்வளவு கடன் தேவைப்படுது, எதுக்கெல்லாம் பயன்படுத்த போறீங்க? என்னென்ன ஆவணங்கள் சமர்ப்பிக்கிறீங்க?",
+      "english_gloss": "How much loan do you need now, what will you use it for, and which documents are you submitting?"
+    },
+    {
+      "turn_id": "TURN-014",
+      "speaker": "applicant",
+      "language": "ta-IN",
+      "topic": "loan_requirement_and_documents",
+      "utterance": "3 லட்சம் ரூபாய் வேணும், 48 மாசம் தவணை, 2 மாசம் moratorium இருந்தா நல்லா இருக்கும். Industrial sewing machines 1,15,000, overlock/interlock 65,000, renovation & work tables 45,000, working capital 75,000. Aadhaar, PAN, Udyam, Trade Licence, Indian Bank statement (Jun–Nov 2026), supplier bills, sales invoices, SHG passbook, rent receipt, அப்புறம் என் நோட்புக் பக்கங்கள் எல்லாம் கொடுத்துட்டேன்.",
+      "english_gloss": "Need Rs 3,00,000, 48 months tenure, 2 months moratorium preferred. Industrial sewing machines 1,15,000, overlock/interlock 65,000, renovation & tables 45,000, working capital 75,000. Submitted Aadhaar, PAN, Udyam, Trade Licence, Indian Bank statement (Jun–Nov 2026), supplier bills, sales invoices, SHG passbook, rent receipt, and notebook pages."
+    }
+  ],
+  "applicant_profile": {
+    "full_name": {
+      "value": "Meenakshi R",
+      "source_type": "uploaded_document",
+      "conversation_ref": "TURN-002",
+      "evidence_ref": "PAN_Meenakshi.pdf",
+      "original_record_id": "applicant.full_name"
+    },
+    "date_of_birth": {
+      "value": "1988-07-14",
+      "source_type": "uploaded_document",
+      "evidence_ref": "Aadhaar_Meenakshi.pdf",
+      "original_record_id": "applicant.date_of_birth"
+    },
+    "age_years": {
+      "value": 38,
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-002",
+      "original_record_id": "applicant.age_years"
+    },
+    "gender": {
+      "value": "Female",
+      "source_type": "uploaded_document",
+      "evidence_ref": "Aadhaar_Meenakshi.pdf",
+      "original_record_id": "applicant.gender"
+    },
+    "marital_status": {
+      "value": "Married",
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-002",
+      "original_record_id": "applicant.marital_status"
+    },
+    "community": {
+      "value": "MBC",
+      "source_type": "applicant_statement",
+      "original_record_id": "applicant.community"
+    },
+    "education": {
+      "value": "Class 10",
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-002",
+      "original_record_id": "applicant.education"
+    },
+    "mobile_number": {
+      "value": "9000000137",
+      "source_type": "applicant_statement",
+      "original_record_id": "applicant.mobile_number"
+    },
+    "address": {
+      "value": {
+        "door_no": "12/4",
+        "street": "Mariamman Koil Street",
+        "area": "Kuniyamuthur",
+        "city": "Coimbatore",
+        "district": "Coimbatore",
+        "state": "Tamil Nadu",
+        "postal_code": "641008",
+        "country": "India"
+      },
+      "source_type": "uploaded_document",
+      "conversation_ref": "TURN-002",
+      "evidence_ref": "Aadhaar_Meenakshi.pdf",
+      "original_record_id": "applicant.address"
+    },
+    "household": {
+      "value": {
+        "members": 4,
+        "earning_members": 2,
+        "dependants": 2,
+        "spouse_occupation": "Private textile mill worker",
+        "spouse_monthly_income_claimed_inr": 18000,
+        "monthly_household_expenses_claimed_inr": 14500
+      },
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-002",
+      "original_record_id": "applicant.household"
+    },
+    "identity_documents": {
+      "value": [
+        {
+          "type": "Aadhaar",
+          "number": "XXXX-XXXX-1842",
+          "name": "R Meenakshi",
+          "date_of_birth": "1988-07-14"
+        },
+        {
+          "type": "PAN",
+          "number": "ABCDE1234F",
+          "name": "Meenakshi R"
+        }
+      ],
+      "source_type": "uploaded_document",
+      "evidence_ref": "Aadhaar_Meenakshi.pdf, PAN_Meenakshi.pdf",
+      "original_record_id": "applicant.identity_documents"
+    }
+  },
+  "business_profile": {
+    "business_name": {
+      "value": "Sri Meenakshi Tailoring Works",
+      "source_type": "uploaded_document",
+      "conversation_ref": "TURN-004",
+      "evidence_ref": "Udyam_Certificate.pdf",
+      "original_record_id": "business.business_name"
+    },
+    "ownership": {
+      "value": "Sole proprietorship",
+      "source_type": "uploaded_document",
+      "evidence_ref": "Udyam_Certificate.pdf",
+      "original_record_id": "business.ownership"
+    },
+    "activity": {
+      "value": "Blouse stitching, alterations, school uniforms and small-batch women's garments",
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-004",
+      "original_record_id": "business.activity"
+    },
+    "year_started": {
+      "value": 2019,
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-004",
+      "original_record_id": "business.year_started"
+    },
+    "business_address": {
+      "value": {
+        "door_no": "5",
+        "street": "Market Road",
+        "area": "Kuniyamuthur",
+        "city": "Coimbatore",
+        "district": "Coimbatore",
+        "state": "Tamil Nadu",
+        "postal_code": "641008",
+        "country": "India"
+      },
+      "source_type": "uploaded_document",
+      "evidence_ref": "Trade_Licence_2026.pdf",
+      "original_record_id": "business.business_address"
+    },
+    "premises": {
+      "value": "Rented ground-floor shop",
+      "source_type": "uploaded_document",
+      "conversation_ref": "TURN-004",
+      "evidence_ref": "Shop_Rent_Receipt.pdf",
+      "original_record_id": "business.premises"
+    },
+    "monthly_rent_inr": {
+      "value": 6500,
+      "source_type": "uploaded_document",
+      "conversation_ref": "TURN-004",
+      "evidence_ref": "Shop_Rent_Receipt.pdf",
+      "original_record_id": "business.monthly_rent_inr"
+    },
+    "working_days_per_month": {
+      "value": 26,
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-004",
+      "original_record_id": "business.working_days_per_month"
+    },
+    "working_hours": {
+      "value": "9:30 AM to 7:30 PM",
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-004",
+      "original_record_id": "business.working_hours"
+    },
+    "workers": {
+      "value": [
+        {
+          "name": "Meenakshi R",
+          "role": "Owner and master tailor",
+          "monthly_wage_inr": 0
+        },
+        {
+          "name": "Kavitha",
+          "role": "Tailor",
+          "employment": "Full-time",
+          "monthly_wage_inr": 11000
+        },
+        {
+          "name": "Sangeetha",
+          "role": "Helper and finishing",
+          "employment": "Part-time",
+          "monthly_wage_inr": 5500
+        }
+      ],
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-006",
+      "original_record_id": "business.workers"
+    },
+    "sales_channels": {
+      "value": [
+        "Walk-in customers",
+        "Repeat customers",
+        "School uniform orders",
+        "WhatsApp referrals"
+      ],
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-008",
+      "original_record_id": "business.sales_channels"
+    },
+    "suppliers": {
+      "value": [
+        "Sri Venkateswara Textiles",
+        "Kovai Threads & Accessories",
+        "Raja Cloth Stores"
+      ],
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-010",
+      "original_record_id": "business.suppliers"
+    },
+    "registrations": {
+      "value": [
+        {
+          "type": "Udyam",
+          "number": "UDYAM-TN-03-0012345",
+          "registered_name": "Sri Meenakshi Tailoring Works",
+          "date": "2021-09-18"
+        },
+        {
+          "type": "Local trade licence",
+          "number": "CBE/KNY/2024/118",
+          "valid_until": "2027-03-31"
+        }
+      ],
+      "source_type": "uploaded_document",
+      "evidence_ref": "Udyam_Certificate.pdf, Trade_Licence_2026.pdf",
+      "original_record_id": "business.registrations"
+    },
+    "customer_concentration_claim": {
+      "value": "No single customer contributes more than 15% of monthly sales",
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-008",
+      "original_record_id": "business.customer_concentration_claim"
+    }
+  },
+  "loan_requirement": {
+    "amount_inr": {
+      "value": 300000,
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-014",
+      "original_record_id": "loan_request.amount_inr"
+    },
+    "purpose": {
+      "value": [
+        {
+          "item": "Industrial sewing machines",
+          "amount_inr": 115000
+        },
+        {
+          "item": "Overlock and interlock machines",
+          "amount_inr": 65000
+        },
+        {
+          "item": "Shop renovation and work tables",
+          "amount_inr": 45000
+        },
+        {
+          "item": "Working capital for fabric and accessories",
+          "amount_inr": 75000
+        }
+      ],
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-014",
+      "original_record_id": "loan_request.purpose"
+    },
+    "preferred_tenure_months": {
+      "value": 48,
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-014",
+      "original_record_id": "loan_request.preferred_tenure_months"
+    },
+    "moratorium_requested_months": {
+      "value": 2,
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-014",
+      "original_record_id": "loan_request.moratorium_requested_months"
+    },
+    "reason": {
+      "value": "School uniform orders have increased and current machines are slowing down delivery. I want to take larger orders and reduce outside job work.",
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-014",
+      "original_record_id": "loan_request.reason"
+    }
+  },
+  "financial_information": {
+    "financial_period": {
+      "from": "2026-06-01",
+      "to": "2026-11-30",
+      "currency": "INR"
+    },
+    "bank_account": {
+      "source_type": "bank_statement",
+      "evidence_ref": "IndianBank_Jun-Nov_2026.pdf",
+      "data": {
+        "holder": "Meenakshi R",
+        "bank": "Indian Bank",
+        "branch": "Kuniyamuthur",
+        "account_masked": "XXXXXX7319",
+        "type": "Savings",
+        "opening_balance_inr": 18450,
+        "closing_balance_inr": 26780,
+        "transactions": [
+          [
+            "2026-06-02",
+            "UPI customer payment",
+            "UPI26060201",
+            1800,
+            0
+          ],
+          [
+            "2026-06-03",
+            "Sri Venkateswara Textiles",
+            "UPI26060302",
+            0,
+            12400
+          ],
+          [
+            "2026-06-05",
+            "UPI customer payment",
+            "UPI26060503",
+            2450,
+            0
+          ],
+          [
+            "2026-06-07",
+            "ATM cash deposit",
+            "CDM26060704",
+            8500,
+            0
+          ],
+          [
+            "2026-06-09",
+            "Kavitha wages",
+            "NEFT26060905",
+            0,
+            11000
+          ],
+          [
+            "2026-06-12",
+            "UPI customer payment",
+            "UPI26061206",
+            3200,
+            0
+          ],
+          [
+            "2026-06-14",
+            "Raja Cloth Stores",
+            "UPI26061407",
+            0,
+            8700
+          ],
+          [
+            "2026-06-16",
+            "UPI customer payment",
+            "UPI26061608",
+            1650,
+            0
+          ],
+          [
+            "2026-06-18",
+            "Transfer from R Suresh",
+            "UPI26061809",
+            25000,
+            0
+          ],
+          [
+            "2026-06-20",
+            "Shop rent",
+            "UPI26062010",
+            0,
+            6500
+          ],
+          [
+            "2026-06-23",
+            "UPI customer payment",
+            "UPI26062311",
+            2800,
+            0
+          ],
+          [
+            "2026-06-25",
+            "UPI TRANSFER RECEIVED",
+            "UPI26062577",
+            20000,
+            0
+          ],
+          [
+            "2026-06-26",
+            "Kovai Threads",
+            "UPI26062612",
+            0,
+            3250
+          ],
+          [
+            "2026-06-29",
+            "Electricity bill",
+            "BILL26062913",
+            0,
+            1850
+          ],
+          [
+            "2026-06-30",
+            "Cash withdrawal",
+            "ATM26063014",
+            0,
+            8000
+          ],
+          [
+            "2026-07-02",
+            "UPI customer payment",
+            "UPI26070201",
+            2100,
+            0
+          ],
+          [
+            "2026-07-04",
+            "Sri Venkateswara Textiles",
+            "UPI26070402",
+            0,
+            15800
+          ],
+          [
+            "2026-07-06",
+            "UPI customer payment",
+            "UPI26070603",
+            3600,
+            0
+          ],
+          [
+            "2026-07-08",
+            "ATM cash deposit",
+            "CDM26070804",
+            11200,
+            0
+          ],
+          [
+            "2026-07-09",
+            "Kavitha wages",
+            "NEFT26070905",
+            0,
+            11000
+          ],
+          [
+            "2026-07-12",
+            "UPI customer payment",
+            "UPI26071206",
+            1950,
+            0
+          ],
+          [
+            "2026-07-15",
+            "Raja Cloth Stores",
+            "UPI26071507",
+            0,
+            9600
+          ],
+          [
+            "2026-07-18",
+            "UPI customer payment",
+            "UPI26071808",
+            2750,
+            0
+          ],
+          [
+            "2026-07-20",
+            "Shop rent",
+            "UPI26072009",
+            0,
+            6500
+          ],
+          [
+            "2026-07-22",
+            "Transfer from R Suresh",
+            "UPI26072210",
+            15000,
+            0
+          ],
+          [
+            "2026-07-24",
+            "Kovai Threads",
+            "UPI26072411",
+            0,
+            4100
+          ],
+          [
+            "2026-07-26",
+            "NEFT CREDIT - REF 7712",
+            "NEFT26072677",
+            10000,
+            0
+          ],
+          [
+            "2026-07-27",
+            "Electricity bill",
+            "BILL26072712",
+            0,
+            2100
+          ],
+          [
+            "2026-07-30",
+            "Cash withdrawal",
+            "ATM26073013",
+            0,
+            9000
+          ],
+          [
+            "2026-08-02",
+            "UPI customer payment",
+            "UPI26080201",
+            2900,
+            0
+          ],
+          [
+            "2026-08-04",
+            "Sri Venkateswara Textiles",
+            "UPI26080402",
+            0,
+            17400
+          ],
+          [
+            "2026-08-06",
+            "UPI customer payment",
+            "UPI26080603",
+            4200,
+            0
+          ],
+          [
+            "2026-08-08",
+            "ATM cash deposit",
+            "CDM26080804",
+            13800,
+            0
+          ],
+          [
+            "2026-08-09",
+            "Kavitha wages",
+            "NEFT26080905",
+            0,
+            11000
+          ],
+          [
+            "2026-08-11",
+            "UPI customer payment",
+            "UPI26081106",
+            3100,
+            0
+          ],
+          [
+            "2026-08-14",
+            "Raja Cloth Stores",
+            "UPI26081407",
+            0,
+            11200
+          ],
+          [
+            "2026-08-17",
+            "UPI customer payment",
+            "UPI26081708",
+            2350,
+            0
+          ],
+          [
+            "2026-08-20",
+            "Shop rent",
+            "UPI26082009",
+            0,
+            6500
+          ],
+          [
+            "2026-08-22",
+            "Transfer to R Suresh",
+            "UPI26082210",
+            0,
+            10000
+          ],
+          [
+            "2026-08-24",
+            "Kovai Threads",
+            "UPI26082411",
+            0,
+            4650
+          ],
+          [
+            "2026-08-27",
+            "Electricity bill",
+            "BILL26082712",
+            0,
+            2250
+          ],
+          [
+            "2026-08-28",
+            "UPI TRANSFER RECEIVED",
+            "UPI26082877",
+            15000,
+            0
+          ],
+          [
+            "2026-08-30",
+            "Cash withdrawal",
+            "ATM26083013",
+            0,
+            8500
+          ],
+          [
+            "2026-09-02",
+            "UPI customer payment",
+            "UPI26090201",
+            3300,
+            0
+          ],
+          [
+            "2026-09-04",
+            "Sri Venkateswara Textiles",
+            "UPI26090402",
+            0,
+            19200
+          ],
+          [
+            "2026-09-06",
+            "UPI customer payment",
+            "UPI26090603",
+            4600,
+            0
+          ],
+          [
+            "2026-09-08",
+            "ATM cash deposit",
+            "CDM26090804",
+            15800,
+            0
+          ],
+          [
+            "2026-09-09",
+            "Kavitha wages",
+            "NEFT26090905",
+            0,
+            11000
+          ],
+          [
+            "2026-09-12",
+            "UPI customer payment",
+            "UPI26091206",
+            3850,
+            0
+          ],
+          [
+            "2026-09-14",
+            "Raja Cloth Stores",
+            "UPI26091407",
+            0,
+            12800
+          ],
+          [
+            "2026-09-17",
+            "UPI customer payment",
+            "UPI26091708",
+            2950,
+            0
+          ],
+          [
+            "2026-09-20",
+            "Shop rent",
+            "UPI26092009",
+            0,
+            6500
+          ],
+          [
+            "2026-09-22",
+            "Transfer from R Suresh",
+            "UPI26092210",
+            30000,
+            0
+          ],
+          [
+            "2026-09-24",
+            "Kovai Threads",
+            "UPI26092411",
+            0,
+            5200
+          ],
+          [
+            "2026-09-25",
+            "CASH DEPOSIT",
+            "CDM26092577",
+            20000,
+            0
+          ],
+          [
+            "2026-09-27",
+            "Electricity bill",
+            "BILL26092712",
+            0,
+            2450
+          ],
+          [
+            "2026-09-30",
+            "Cash withdrawal",
+            "ATM26093013",
+            0,
+            12000
+          ],
+          [
+            "2026-10-02",
+            "UPI customer payment",
+            "UPI26100201",
+            2800,
+            0
+          ],
+          [
+            "2026-10-04",
+            "Sri Venkateswara Textiles",
+            "UPI26100402",
+            0,
+            20500
+          ],
+          [
+            "2026-10-06",
+            "UPI customer payment",
+            "UPI26100603",
+            5100,
+            0
+          ],
+          [
+            "2026-10-08",
+            "ATM cash deposit",
+            "CDM26100804",
+            16900,
+            0
+          ],
+          [
+            "2026-10-09",
+            "Kavitha wages",
+            "NEFT26100905",
+            0,
+            11000
+          ],
+          [
+            "2026-10-12",
+            "UPI customer payment",
+            "UPI26101206",
+            4400,
+            0
+          ],
+          [
+            "2026-10-14",
+            "Raja Cloth Stores",
+            "UPI26101407",
+            0,
+            14500
+          ],
+          [
+            "2026-10-17",
+            "UPI customer payment",
+            "UPI26101708",
+            3550,
+            0
+          ],
+          [
+            "2026-10-20",
+            "Shop rent",
+            "UPI26102009",
+            0,
+            6500
+          ],
+          [
+            "2026-10-22",
+            "Transfer to R Suresh",
+            "UPI26102210",
+            0,
+            12000
+          ],
+          [
+            "2026-10-24",
+            "Kovai Threads",
+            "UPI26102411",
+            0,
+            5850
+          ],
+          [
+            "2026-10-26",
+            "UPI TRANSFER RECEIVED",
+            "UPI26102677",
+            12000,
+            0
+          ],
+          [
+            "2026-10-27",
+            "Electricity bill",
+            "BILL26102712",
+            0,
+            2600
+          ],
+          [
+            "2026-10-30",
+            "Cash withdrawal",
+            "ATM26103013",
+            0,
+            10000
+          ],
+          [
+            "2026-11-02",
+            "UPI customer payment",
+            "UPI26110201",
+            3900,
+            0
+          ],
+          [
+            "2026-11-04",
+            "Sri Venkateswara Textiles",
+            "UPI26110402",
+            0,
+            21800
+          ],
+          [
+            "2026-11-06",
+            "UPI customer payment",
+            "UPI26110603",
+            5600,
+            0
+          ],
+          [
+            "2026-11-08",
+            "ATM cash deposit",
+            "CDM26110804",
+            18200,
+            0
+          ],
+          [
+            "2026-11-09",
+            "Kavitha wages",
+            "NEFT26110905",
+            0,
+            11000
+          ],
+          [
+            "2026-11-12",
+            "UPI customer payment",
+            "UPI26111206",
+            4900,
+            0
+          ],
+          [
+            "2026-11-14",
+            "Raja Cloth Stores",
+            "UPI26111407",
+            0,
+            15800
+          ],
+          [
+            "2026-11-17",
+            "UPI customer payment",
+            "UPI26111708",
+            4100,
+            0
+          ],
+          [
+            "2026-11-20",
+            "Shop rent",
+            "UPI26112009",
+            0,
+            6500
+          ],
+          [
+            "2026-11-22",
+            "Transfer to R Suresh",
+            "UPI26112210",
+            0,
+            8000
+          ],
+          [
+            "2026-11-24",
+            "Kovai Threads",
+            "UPI26112411",
+            0,
+            6400
+          ],
+          [
+            "2026-11-26",
+            "NEFT CREDIT - REF 8841",
+            "NEFT26112677",
+            25000,
+            0
+          ],
+          [
+            "2026-11-27",
+            "Electricity bill",
+            "BILL26112712",
+            0,
+            2750
+          ],
+          [
+            "2026-11-30",
+            "Cash withdrawal",
+            "ATM26113013",
+            0,
+            11500
+          ]
+        ],
+        "transaction_columns": [
+          "date",
+          "description",
+          "reference",
+          "credit_inr",
+          "debit_inr"
+        ]
+      }
+    },
+    "sales": {
+      "source_type": "invoice",
+      "evidence_ref": "Sales_Invoices_Jun-Nov.pdf",
+      "data": {
+        "invoices": [
+          {
+            "invoice_no": "SMT/026/041",
+            "date": "2026-06-05",
+            "customer": "Lakshmi",
+            "description": "Blouse stitching - 3 pieces",
+            "quantity": 3,
+            "amount_inr": 2450,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26060503"
+          },
+          {
+            "invoice_no": "SMT/026/042",
+            "date": "2026-06-12",
+            "customer": "Anitha",
+            "description": "Blouse stitching and alterations",
+            "quantity": 4,
+            "amount_inr": 3200,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26061206"
+          },
+          {
+            "invoice_no": "SMT/026/043",
+            "date": "2026-06-23",
+            "customer": "Kovai Matric School",
+            "description": "Uniform stitching advance and first batch",
+            "quantity": 20,
+            "amount_inr": 18000,
+            "payment_status": "Partially paid",
+            "balance_due_inr": 9000
+          },
+          {
+            "invoice_no": "SMT/026/044",
+            "date": "2026-07-06",
+            "customer": "Priya",
+            "description": "Blouse stitching",
+            "quantity": 4,
+            "amount_inr": 3600,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26070603"
+          },
+          {
+            "invoice_no": "SMT/026/045",
+            "date": "2026-07-12",
+            "customer": "Fathima",
+            "description": "Alterations",
+            "quantity": 5,
+            "amount_inr": 1950,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26071206"
+          },
+          {
+            "invoice_no": "SMT/026/046",
+            "date": "2026-08-06",
+            "customer": "Revathi",
+            "description": "Blouse stitching",
+            "quantity": 5,
+            "amount_inr": 4200,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26080603"
+          },
+          {
+            "invoice_no": "SMT/026/047",
+            "date": "2026-08-11",
+            "customer": "Kavitha S",
+            "description": "Blouse stitching",
+            "quantity": 4,
+            "amount_inr": 3100,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26081106"
+          },
+          {
+            "invoice_no": "SMT/026/048",
+            "date": "2026-09-06",
+            "customer": "Kovai Matric School",
+            "description": "School uniform stitching - second batch",
+            "quantity": 35,
+            "amount_inr": 31500,
+            "payment_status": "Partially paid",
+            "balance_due_inr": 12500
+          },
+          {
+            "invoice_no": "SMT/026/049",
+            "date": "2026-09-12",
+            "customer": "Nandhini",
+            "description": "Blouse stitching and fall pico",
+            "quantity": 6,
+            "amount_inr": 3850,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26091206"
+          },
+          {
+            "invoice_no": "SMT/026/050",
+            "date": "2026-10-06",
+            "customer": "Meera",
+            "description": "Blouse stitching",
+            "quantity": 6,
+            "amount_inr": 5100,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26100603"
+          },
+          {
+            "invoice_no": "SMT/026/051",
+            "date": "2026-10-12",
+            "customer": "Kovai Matric School",
+            "description": "Uniform stitching - additional pieces",
+            "quantity": 18,
+            "amount_inr": 16200,
+            "payment_status": "Paid"
+          },
+          {
+            "invoice_no": "SMT/026/052",
+            "date": "2026-11-06",
+            "customer": "Shanthi",
+            "description": "Blouse stitching and alterations",
+            "quantity": 7,
+            "amount_inr": 5600,
+            "payment_status": "Paid",
+            "payment_reference": "UPI26110603"
+          },
+          {
+            "invoice_no": "SMT/026/053",
+            "date": "2026-11-12",
+            "customer": "Kovai Matric School",
+            "description": "Uniform stitching - final batch",
+            "quantity": 22,
+            "amount_inr": 19800,
+            "payment_status": "Paid"
+          }
+        ],
+        "orders": [
+          {
+            "order_id": "ORD-2026-018",
+            "date_received": "2026-06-18",
+            "customer": "Kovai Matric School",
+            "description": "School uniforms",
+            "quantity": 75,
+            "quoted_amount_inr": 67500,
+            "advance_received_inr": 15000,
+            "expected_delivery": "2026-08-15",
+            "status": "Fulfilled"
+          },
+          {
+            "order_id": "ORD-2026-027",
+            "date_received": "2026-08-20",
+            "customer": "Kovai Matric School",
+            "description": "Additional school uniforms",
+            "quantity": 55,
+            "quoted_amount_inr": 49500,
+            "advance_received_inr": 20000,
+            "expected_delivery": "2026-10-15",
+            "status": "Fulfilled"
+          },
+          {
+            "order_id": "ORD-2026-034",
+            "date_received": "2026-11-18",
+            "customer": "Kovai Matric School",
+            "description": "Uniform order for next term",
+            "quantity": 120,
+            "quoted_amount_inr": 108000,
+            "advance_received_inr": 25000,
+            "expected_delivery": "2027-02-10",
+            "status": "In Progress"
+          }
+        ],
+        "cash_sales_summary": [
+          {
+            "month": "2026-06",
+            "claimed_cash_sales_inr": 22000
+          },
+          {
+            "month": "2026-07",
+            "claimed_cash_sales_inr": 26000
+          },
+          {
+            "month": "2026-08",
+            "claimed_cash_sales_inr": 29000
+          },
+          {
+            "month": "2026-09",
+            "claimed_cash_sales_inr": 32000
+          },
+          {
+            "month": "2026-10",
+            "claimed_cash_sales_inr": 35000
+          },
+          {
+            "month": "2026-11",
+            "claimed_cash_sales_inr": 38000
+          }
+        ]
+      }
+    },
+    "purchases": {
+      "source_type": "purchase_bill",
+      "evidence_ref": "Supplier_Bills_Jun-Nov.pdf",
+      "data": [
+        {
+          "bill_no": "SVT-2606-118",
+          "date": "2026-06-03",
+          "supplier": "Sri Venkateswara Textiles",
+          "items": "Cotton fabric and lining",
+          "amount_inr": 12400,
+          "payment_reference": "UPI26060302"
+        },
+        {
+          "bill_no": "RCS-2606-044",
+          "date": "2026-06-14",
+          "supplier": "Raja Cloth Stores",
+          "items": "Uniform fabric",
+          "amount_inr": 8700,
+          "payment_reference": "UPI26061407"
+        },
+        {
+          "bill_no": "KTA-2606-091",
+          "date": "2026-06-26",
+          "supplier": "Kovai Threads & Accessories",
+          "items": "Thread, buttons, zips",
+          "amount_inr": 3250,
+          "payment_reference": "UPI26062612"
+        },
+        {
+          "bill_no": "SVT-2607-131",
+          "date": "2026-07-04",
+          "supplier": "Sri Venkateswara Textiles",
+          "items": "Cotton fabric and lining",
+          "amount_inr": 15800,
+          "payment_reference": "UPI26070402"
+        },
+        {
+          "bill_no": "RCS-2607-052",
+          "date": "2026-07-15",
+          "supplier": "Raja Cloth Stores",
+          "items": "Uniform fabric",
+          "amount_inr": 9600,
+          "payment_reference": "UPI26071507"
+        },
+        {
+          "bill_no": "KTA-2607-103",
+          "date": "2026-07-24",
+          "supplier": "Kovai Threads & Accessories",
+          "items": "Thread, buttons, zips",
+          "amount_inr": 4100,
+          "payment_reference": "UPI26072411"
+        },
+        {
+          "bill_no": "SVT-2608-146",
+          "date": "2026-08-04",
+          "supplier": "Sri Venkateswara Textiles",
+          "items": "Cotton fabric and lining",
+          "amount_inr": 17400,
+          "payment_reference": "UPI26080402"
+        },
+        {
+          "bill_no": "RCS-2608-061",
+          "date": "2026-08-14",
+          "supplier": "Raja Cloth Stores",
+          "items": "Uniform fabric",
+          "amount_inr": 11200,
+          "payment_reference": "UPI26081407"
+        },
+        {
+          "bill_no": "KTA-2608-114",
+          "date": "2026-08-24",
+          "supplier": "Kovai Threads & Accessories",
+          "items": "Thread, buttons, zips",
+          "amount_inr": 4650,
+          "payment_reference": "UPI26082411"
+        },
+        {
+          "bill_no": "SVT-2609-159",
+          "date": "2026-09-04",
+          "supplier": "Sri Venkateswara Textiles",
+          "items": "Cotton fabric and lining",
+          "amount_inr": 19200,
+          "payment_reference": "UPI26090402"
+        },
+        {
+          "bill_no": "RCS-2609-073",
+          "date": "2026-09-14",
+          "supplier": "Raja Cloth Stores",
+          "items": "Uniform fabric",
+          "amount_inr": 12800,
+          "payment_reference": "UPI26091407"
+        },
+        {
+          "bill_no": "KTA-2609-126",
+          "date": "2026-09-24",
+          "supplier": "Kovai Threads & Accessories",
+          "items": "Thread, buttons, zips",
+          "amount_inr": 5200,
+          "payment_reference": "UPI26092411"
+        },
+        {
+          "bill_no": "SVT-2610-174",
+          "date": "2026-10-04",
+          "supplier": "Sri Venkateswara Textiles",
+          "items": "Cotton fabric and lining",
+          "amount_inr": 20500,
+          "payment_reference": "UPI26100402"
+        },
+        {
+          "bill_no": "RCS-2610-085",
+          "date": "2026-10-14",
+          "supplier": "Raja Cloth Stores",
+          "items": "Uniform fabric",
+          "amount_inr": 14500,
+          "payment_reference": "UPI26101407"
+        },
+        {
+          "bill_no": "KTA-2610-138",
+          "date": "2026-10-24",
+          "supplier": "Kovai Threads & Accessories",
+          "items": "Thread, buttons, zips",
+          "amount_inr": 5850,
+          "payment_reference": "UPI26102411"
+        },
+        {
+          "bill_no": "SVT-2611-188",
+          "date": "2026-11-04",
+          "supplier": "Sri Venkateswara Textiles",
+          "items": "Cotton fabric and lining",
+          "amount_inr": 21800,
+          "payment_reference": "UPI26110402"
+        },
+        {
+          "bill_no": "RCS-2611-097",
+          "date": "2026-11-14",
+          "supplier": "Raja Cloth Stores",
+          "items": "Uniform fabric",
+          "amount_inr": 15800,
+          "payment_reference": "UPI26111407"
+        },
+        {
+          "bill_no": "KTA-2611-149",
+          "date": "2026-11-24",
+          "supplier": "Kovai Threads & Accessories",
+          "items": "Thread, buttons, zips",
+          "amount_inr": 6400,
+          "payment_reference": "UPI26112411"
+        }
+      ]
+    },
+    "monthly_expenses": {
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-004, TURN-006, TURN-008",
+      "data": [
+        {
+          "type": "Rent",
+          "monthly_amount_inr": 6500,
+          "payment_mode": "Bank"
+        },
+        {
+          "type": "Electricity",
+          "monthly_amount_range_inr": [
+            1850,
+            2750
+          ],
+          "payment_mode": "Bank"
+        },
+        {
+          "type": "Tailor wages",
+          "monthly_amount_inr": 11000,
+          "payment_mode": "Bank"
+        },
+        {
+          "type": "Helper wages",
+          "monthly_amount_inr": 5500,
+          "payment_mode": "Cash"
+        },
+        {
+          "type": "Owner household withdrawal",
+          "monthly_amount_range_inr": [
+            8000,
+            12000
+          ],
+          "payment_mode": "Cash"
+        },
+        {
+          "type": "Transport and delivery",
+          "monthly_amount_inr": 2500,
+          "payment_mode": "Cash"
+        },
+        {
+          "type": "Machine maintenance",
+          "monthly_amount_range_inr": [
+            800,
+            2500
+          ],
+          "payment_mode": "Cash"
+        }
+      ]
+    },
+    "informal_bookkeeping": {
+      "source_type": "cashbook_and_supplier_ledger",
+      "evidence_ref": "Daily_Cash_Notebook_Jun-Nov_2026.pdf, Supplier_Credit_Pages_Jun-Nov_2026.pdf, Loose_Payment_Slips_Jun-Nov_2026.pdf",
+      "data": {
+        "record_description": "Applicant maintains a ruled notebook and loose slips. Entries are made at the end of the day or when payments are received. Some entries have no receipt number.",
+        "record_period": "2026-06-01 to 2026-11-30",
+        "cashbook_entries": [
+          {
+            "date": "2026-06-05",
+            "entry_no": "CB-001",
+            "particulars": "Blouse stitching - Lakshmi",
+            "cash_in_inr": 2450,
+            "cash_out_inr": 0,
+            "note": "Customer payment; invoice SMT/026/041"
+          },
+          {
+            "date": "2026-06-07",
+            "entry_no": "CB-002",
+            "particulars": "Daily tailoring collections",
+            "cash_in_inr": 8500,
+            "cash_out_inr": 0,
+            "note": "Amount deposited in bank; no customer-wise breakup"
+          },
+          {
+            "date": "2026-06-10",
+            "entry_no": "CB-003",
+            "particulars": "Fabric bought from local market",
+            "cash_in_inr": 0,
+            "cash_out_inr": 4200,
+            "note": "No bill retained"
+          },
+          {
+            "date": "2026-06-18",
+            "entry_no": "CB-004",
+            "particulars": "Suresh gave money for urgent fabric",
+            "cash_in_inr": 25000,
+            "cash_out_inr": 0,
+            "note": "Notebook says 'help'; applicant later describes it as family borrowing"
+          },
+          {
+            "date": "2026-06-23",
+            "entry_no": "CB-005",
+            "particulars": "School uniform order collection",
+            "cash_in_inr": 9000,
+            "cash_out_inr": 0,
+            "note": "No receipt number; school invoice shows balance due"
+          },
+          {
+            "date": "2026-07-08",
+            "entry_no": "CB-006",
+            "particulars": "Daily tailoring collections",
+            "cash_in_inr": 11200,
+            "cash_out_inr": 0,
+            "note": "Amount deposited in bank; no customer-wise breakup"
+          },
+          {
+            "date": "2026-07-11",
+            "entry_no": "CB-007",
+            "particulars": "Sangeetha wages",
+            "cash_in_inr": 0,
+            "cash_out_inr": 5500,
+            "note": "Cash payment; no signed wage receipt"
+          },
+          {
+            "date": "2026-07-22",
+            "entry_no": "CB-008",
+            "particulars": "Suresh amount received",
+            "cash_in_inr": 15000,
+            "cash_out_inr": 0,
+            "note": "No purpose or repayment terms recorded"
+          },
+          {
+            "date": "2026-08-08",
+            "entry_no": "CB-009",
+            "particulars": "Daily tailoring collections",
+            "cash_in_inr": 13800,
+            "cash_out_inr": 0,
+            "note": "Amount deposited in bank"
+          },
+          {
+            "date": "2026-08-22",
+            "entry_no": "CB-010",
+            "particulars": "Returned to Suresh",
+            "cash_in_inr": 0,
+            "cash_out_inr": 10000,
+            "note": "No receipt; no loan balance updated"
+          },
+          {
+            "date": "2026-09-08",
+            "entry_no": "CB-011",
+            "particulars": "Daily tailoring collections",
+            "cash_in_inr": 15800,
+            "cash_out_inr": 0,
+            "note": "Amount deposited in bank"
+          },
+          {
+            "date": "2026-09-22",
+            "entry_no": "CB-012",
+            "particulars": "Suresh gave money",
+            "cash_in_inr": 30000,
+            "cash_out_inr": 0,
+            "note": "No explanation in notebook"
+          },
+          {
+            "date": "2026-10-08",
+            "entry_no": "CB-013",
+            "particulars": "Daily tailoring collections",
+            "cash_in_inr": 16900,
+            "cash_out_inr": 0,
+            "note": "Amount deposited in bank"
+          },
+          {
+            "date": "2026-10-22",
+            "entry_no": "CB-014",
+            "particulars": "Paid Suresh",
+            "cash_in_inr": 0,
+            "cash_out_inr": 12000,
+            "note": "No receipt; purpose not written"
+          },
+          {
+            "date": "2026-11-08",
+            "entry_no": "CB-015",
+            "particulars": "Daily tailoring collections",
+            "cash_in_inr": 18200,
+            "cash_out_inr": 0,
+            "note": "Amount deposited in bank"
+          },
+          {
+            "date": "2026-11-22",
+            "entry_no": "CB-016",
+            "particulars": "Suresh repayment",
+            "cash_in_inr": 0,
+            "cash_out_inr": 8000,
+            "note": "No receipt; applicant says this was a personal repayment"
+          }
+        ],
+        "daily_sales_notebook_monthly_totals": [
+          {
+            "month": "2026-06",
+            "cash_sales_inr": 22000,
+            "upi_sales_inr": 12100,
+            "total_recorded_sales_inr": 34100
+          },
+          {
+            "month": "2026-07",
+            "cash_sales_inr": 26000,
+            "upi_sales_inr": 10400,
+            "total_recorded_sales_inr": 36400
+          },
+          {
+            "month": "2026-08",
+            "cash_sales_inr": 29000,
+            "upi_sales_inr": 12550,
+            "total_recorded_sales_inr": 41550
+          },
+          {
+            "month": "2026-09",
+            "cash_sales_inr": 32000,
+            "upi_sales_inr": 14700,
+            "total_recorded_sales_inr": 46700
+          },
+          {
+            "month": "2026-10",
+            "cash_sales_inr": 35000,
+            "upi_sales_inr": 15850,
+            "total_recorded_sales_inr": 50850
+          },
+          {
+            "month": "2026-11",
+            "cash_sales_inr": 38000,
+            "upi_sales_inr": 18500,
+            "total_recorded_sales_inr": 56500
+          }
+        ],
+        "supplier_credit_notebook": [
+          {
+            "date": "2026-06-30",
+            "supplier": "Sri Venkateswara Textiles",
+            "opening_due_inr": 0,
+            "purchases_recorded_inr": 12400,
+            "payments_recorded_inr": 10000,
+            "closing_due_inr": 2400
+          },
+          {
+            "date": "2026-07-31",
+            "supplier": "Sri Venkateswara Textiles",
+            "opening_due_inr": 2400,
+            "purchases_recorded_inr": 15800,
+            "payments_recorded_inr": 15800,
+            "closing_due_inr": 2400
+          },
+          {
+            "date": "2026-08-31",
+            "supplier": "Sri Venkateswara Textiles",
+            "opening_due_inr": 2400,
+            "purchases_recorded_inr": 17400,
+            "payments_recorded_inr": 17400,
+            "closing_due_inr": 2400
+          },
+          {
+            "date": "2026-09-30",
+            "supplier": "Sri Venkateswara Textiles",
+            "opening_due_inr": 2400,
+            "purchases_recorded_inr": 19200,
+            "payments_recorded_inr": 19200,
+            "closing_due_inr": 2400
+          },
+          {
+            "date": "2026-10-31",
+            "supplier": "Sri Venkateswara Textiles",
+            "opening_due_inr": 2400,
+            "purchases_recorded_inr": 20500,
+            "payments_recorded_inr": 20500,
+            "closing_due_inr": 2400
+          },
+          {
+            "date": "2026-11-30",
+            "supplier": "Sri Venkateswara Textiles",
+            "opening_due_inr": 2400,
+            "purchases_recorded_inr": 21800,
+            "payments_recorded_inr": 20000,
+            "closing_due_inr": 4200
+          }
+        ],
+        "record_quality_note": "The notebook is maintained by the owner, is not sequentially page-numbered, and contains occasional overwriting. There is no accountant-prepared monthly profit and loss statement."
+      }
+    }
+  },
+  "existing_liabilities": {
+    "source_type": "applicant_statement",
+    "conversation_ref": "TURN-010",
+    "evidence_ref": "SHG_passbook_pages.pdf",
+    "items": [
+      {
+        "lender": "Self Help Group",
+        "type": "Group loan",
+        "original_amount_inr": 100000,
+        "disbursement_date": "2025-04-10",
+        "outstanding_claimed_inr": 42000,
+        "monthly_installment_inr": 5000,
+        "frequency": "Monthly",
+        "repayment_source": "Business income",
+        "supporting_document": "SHG_passbook_pages.pdf"
+      },
+      {
+        "lender": "R Suresh",
+        "type": "Personal borrowing",
+        "relationship": "Brother",
+        "original_amount_inr": 50000,
+        "disbursement_date": "2026-06-01",
+        "outstanding_claimed_inr": 20000,
+        "monthly_installment_inr": null,
+        "frequency": "Irregular",
+        "repayment_source": "Not stated",
+        "supporting_document": null
+      }
+    ]
+  },
+  "assets_and_inventory": {
+    "inventory": {
+      "value": {
+        "opening_date": "2026-06-01",
+        "opening_value_inr": 38000,
+        "closing_date": "2026-11-30",
+        "closing_value_inr": 52000,
+        "valuation_basis": "Owner estimate at purchase cost",
+        "notes": "Includes unused fabric rolls, lining material, thread and accessories. Work-in-progress not separately valued."
+      },
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-012",
+      "original_record_id": "inventory"
+    },
+    "assets": {
+      "value": [
+        {
+          "asset": "Single-needle sewing machine",
+          "quantity": 3,
+          "estimated_value_inr": 42000,
+          "ownership": "Owned"
+        },
+        {
+          "asset": "Overlock machine",
+          "quantity": 1,
+          "estimated_value_inr": 18000,
+          "ownership": "Owned"
+        },
+        {
+          "asset": "Cutting table",
+          "quantity": 1,
+          "estimated_value_inr": 8000,
+          "ownership": "Owned"
+        },
+        {
+          "asset": "Iron and finishing equipment",
+          "quantity": 1,
+          "estimated_value_inr": 4500,
+          "ownership": "Owned"
+        }
+      ],
+      "source_type": "applicant_statement",
+      "conversation_ref": "TURN-012",
+      "original_record_id": "assets"
+    }
+  },
+  "documents_mentioned": [
+    {
+      "file_name": "Aadhaar_Meenakshi.pdf",
+      "type": "Identity proof"
+    },
+    {
+      "file_name": "PAN_Meenakshi.pdf",
+      "type": "PAN card"
+    },
+    {
+      "file_name": "Udyam_Certificate.pdf",
+      "type": "Business registration"
+    },
+    {
+      "file_name": "Trade_Licence_2026.pdf",
+      "type": "Business licence"
+    },
+    {
+      "file_name": "IndianBank_Jun-Nov_2026.pdf",
+      "type": "Bank statement"
+    },
+    {
+      "file_name": "Supplier_Bills_Jun-Nov.pdf",
+      "type": "Purchase bills"
+    },
+    {
+      "file_name": "Sales_Invoices_Jun-Nov.pdf",
+      "type": "Sales invoices"
+    },
+    {
+      "file_name": "SHG_passbook_pages.pdf",
+      "type": "Loan repayment record"
+    },
+    {
+      "file_name": "Shop_Rent_Receipt.pdf",
+      "type": "Rent proof"
+    },
+    {
+      "file_name": "Daily_Cash_Notebook_Jun-Nov_2026.pdf",
+      "type": "Informal daily cash and sales notebook"
+    },
+    {
+      "file_name": "Supplier_Credit_Pages_Jun-Nov_2026.pdf",
+      "type": "Informal supplier ledger"
+    },
+    {
+      "file_name": "Loose_Payment_Slips_Jun-Nov_2026.pdf",
+      "type": "Loose payment slips"
+    }
+  ],
+  "evidence_submissions": {
+    "bank_statement_transactions_count": 85,
+    "sales_records_count": 3,
+    "purchase_bills_count": 18,
+    "cashbook_entries_count": 16,
+    "supplier_credit_entries_count": 6
+  },
+  "applicant_declarations": {
+    "value": {
+      "monthly_business_income_claimed_inr": 65000,
+      "monthly_net_savings_claimed_inr": 25000,
+      "all_business_receipts_enter_bank_account": false,
+      "cash_sales_recorded_in_notebook": true,
+      "business_has_no_other_borrowings": true,
+      "largest_customer_share_claimed_percent": 15,
+      "reason_for_cash_deposits": "Cash collected from daily tailoring customers and deposited when needed for supplier payments.",
+      "additional_note": "Some school customers pay in parts. I sometimes use household savings to buy fabric when a large order comes.",
+      "bookkeeping_method": "Handwritten notebook and loose payment slips; no accounting software",
+      "round_amount_transfers_explanation": null
+    },
+    "source_type": "applicant_statement",
+    "conversation_ref": "TURN-008, TURN-010",
+    "original_record_id": "applicant_declarations"
+  }
+}

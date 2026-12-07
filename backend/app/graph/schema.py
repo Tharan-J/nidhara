@@ -102,6 +102,7 @@ ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = 
         (NodeType.COUNTERPARTY, NodeType.COUNTERPARTY),
         (NodeType.PERSON, NodeType.PERSON),
         (NodeType.BUSINESS, NodeType.COUNTERPARTY),
+        (NodeType.COUNTERPARTY, NodeType.BUSINESS),
         (NodeType.TRANSACTION, NodeType.TRANSACTION),
         (NodeType.ORDER, NodeType.INVOICE),
     },

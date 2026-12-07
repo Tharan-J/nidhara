@@ -22,15 +22,24 @@ class LLMUsageTracker:
         model: str,
         usage: TokenUsage,
         agent_name: str = "unknown",
+        execution_id: str | None = None,
+        component: str | None = None,
+        request_id: str | None = None,
+        status: str = "SUCCESS",
     ) -> LLMUsageRecord:
         record = LLMUsageRecord(
             workflow_id=workflow_id,
             business_id=business_id,
             agent_name=agent_name,
+            execution_id=execution_id,
+            component=component,
+            request_id=request_id,
+            status=status,
             provider=provider,
             model=model,
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
+            cached_tokens=usage.cached_tokens,
             total_tokens=usage.total_tokens,
         )
         self.db.add(record)
@@ -43,6 +52,7 @@ class LLMUsageTracker:
         stmt = select(
             func.coalesce(func.sum(LLMUsageRecord.prompt_tokens), 0),
             func.coalesce(func.sum(LLMUsageRecord.completion_tokens), 0),
+            func.coalesce(func.sum(LLMUsageRecord.cached_tokens), 0),
             func.coalesce(func.sum(LLMUsageRecord.total_tokens), 0),
         ).where(LLMUsageRecord.workflow_id == workflow_id)
         if agent_name is not None:
@@ -51,18 +61,22 @@ class LLMUsageTracker:
         return {
             "prompt_tokens": int(row[0]),
             "completion_tokens": int(row[1]),
-            "total_tokens": int(row[2]),
+            "cached_tokens": int(row[2]),
+            "total_tokens": int(row[3]),
         }
 
     def get_workflow_breakdown(self, workflow_id: str) -> dict[str, dict[str, int]]:
         ev = self.get_workflow_totals(workflow_id, agent_name="evidence_agent")
         ver = self.get_workflow_totals(workflow_id, agent_name="verification_agent")
+        case = self.get_workflow_totals(workflow_id, agent_name="case_agent")
         return {
             "evidence_agent": ev,
             "verification_agent": ver,
+            "case_agent": case,
             "overall": {
-                "prompt_tokens": ev["prompt_tokens"] + ver["prompt_tokens"],
-                "completion_tokens": ev["completion_tokens"] + ver["completion_tokens"],
-                "total_tokens": ev["total_tokens"] + ver["total_tokens"],
+                "prompt_tokens": ev["prompt_tokens"] + ver["prompt_tokens"] + case["prompt_tokens"],
+                "completion_tokens": ev["completion_tokens"] + ver["completion_tokens"] + case["completion_tokens"],
+                "cached_tokens": ev["cached_tokens"] + ver["cached_tokens"] + case["cached_tokens"],
+                "total_tokens": ev["total_tokens"] + ver["total_tokens"] + case["total_tokens"],
             },
         }

@@ -2,6 +2,7 @@
 
 import json
 from typing import Any
+from neo4j import Query
 
 from app.core.config import get_settings
 from app.core.exceptions import GraphSchemaViolationError, ReadOnlyGraphViolationError
@@ -19,11 +20,21 @@ def _parse_json_prop(raw: Any, default: Any) -> Any:
 
 
 class ReadOnlyEvidenceGraphReader:
-    """Strictly read-only, parameterized, bounded Neo4j reader for Verification Agent."""
+    """Strictly read-only, parameterized, bounded Neo4j reader for Verification & Case Agents."""
 
-    def __init__(self, client: Neo4jClient) -> None:
+    def __init__(self, client: Neo4jClient, *, query_timeout_seconds: float | None = None) -> None:
         self._client = client
-        self._max_limit = get_settings().verification_agent_graph_traversal_limit
+        settings = get_settings()
+        self._max_limit = settings.verification_agent_graph_traversal_limit
+        self._query_timeout_seconds = (
+            float(query_timeout_seconds)
+            if query_timeout_seconds is not None
+            else float(settings.neo4j_query_timeout_seconds)
+        )
+
+    def _run_read(self, session: Any, cypher: str, **params: Any) -> Any:
+        """Execute a read-only Cypher query with a native Neo4j Query timeout."""
+        return session.run(Query(cypher, timeout=self._query_timeout_seconds), **params)
 
     def _clamp_limit(self, limit: int | None) -> int:
         if limit is None:
@@ -66,16 +77,16 @@ class ReadOnlyEvidenceGraphReader:
         with self._client.driver.session(database=self._client.database) as session:
             node_counts = {
                 row["node_type"]: row["cnt"]
-                for row in session.run(
+                for row in self._run_read(session, 
                     node_counts_q, business_id=business_id, graph_version=graph_version
                 )
             }
             rel_rows = list(
-                session.run(rel_counts_q, business_id=business_id, graph_version=graph_version)
+                self._run_read(session, rel_counts_q, business_id=business_id, graph_version=graph_version)
             )
             sample_nodes = [
                 dict(row)
-                for row in session.run(
+                for row in self._run_read(session, 
                     sample_nodes_q,
                     business_id=business_id,
                     graph_version=graph_version,
@@ -126,12 +137,12 @@ class ReadOnlyEvidenceGraphReader:
         )
 
         with self._client.driver.session(database=self._client.database) as session:
-            rec = session.run(
+            rec = self._run_read(session, 
                 node_q, business_id=business_id, graph_version=graph_version, node_id=node_id
             ).single()
             if not rec:
                 return None
-            inv = session.run(
+            inv = self._run_read(session, 
                 inv_q, business_id=business_id, graph_version=graph_version, node_id=node_id
             ).single()
 
@@ -194,7 +205,7 @@ class ReadOnlyEvidenceGraphReader:
         )
 
         with self._client.driver.session(database=self._client.database) as session:
-            row = session.run(
+            row = self._run_read(session, 
                 query,
                 business_id=business_id,
                 graph_version=graph_version,
@@ -286,7 +297,7 @@ class ReadOnlyEvidenceGraphReader:
 
         with self._client.driver.session(database=self._client.database) as session:
             rows = list(
-                session.run(
+                self._run_read(session, 
                     query,
                     business_id=business_id,
                     graph_version=graph_version,
@@ -336,7 +347,7 @@ class ReadOnlyEvidenceGraphReader:
             "RETURN properties(s) AS src, properties(t) AS tgt, properties(r) AS rel"
         )
         with self._client.driver.session(database=self._client.database) as session:
-            row = session.run(
+            row = self._run_read(session, 
                 query,
                 business_id=business_id,
                 graph_version=graph_version,
@@ -411,7 +422,7 @@ class ReadOnlyEvidenceGraphReader:
             }
 
         with self._client.driver.session(database=self._client.database) as session:
-            rows = list(session.run(query, **params))
+            rows = list(self._run_read(session, query, **params))
 
         return [
             {
@@ -450,7 +461,7 @@ class ReadOnlyEvidenceGraphReader:
         with self._client.driver.session(database=self._client.database) as session:
             found_nodes = {
                 row["ref_id"]
-                for row in session.run(
+                for row in self._run_read(session, 
                     node_q,
                     business_id=business_id,
                     graph_version=graph_version,
@@ -460,7 +471,7 @@ class ReadOnlyEvidenceGraphReader:
             }
             found_rels = {
                 row["ref_id"]
-                for row in session.run(
+                for row in self._run_read(session, 
                     rel_q,
                     business_id=business_id,
                     graph_version=graph_version,
@@ -469,6 +480,139 @@ class ReadOnlyEvidenceGraphReader:
                 if row.get("ref_id")
             }
         return found_nodes | found_rels
+
+    def list_nodes_paginated(
+        self,
+        *,
+        business_id: str,
+        graph_version: str,
+        node_type: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Deterministic, read-only paginated node listing scoped to business_id and graph_version."""
+        clamped_limit = self._clamp_limit(limit)
+        safe_offset = max(0, int(offset))
+        where_extra = ""
+        params: dict[str, Any] = {
+            "business_id": business_id,
+            "graph_version": graph_version,
+            "offset": safe_offset,
+            "limit": clamped_limit,
+        }
+        if node_type:
+            NodeType(node_type)
+            where_extra = ", node_type: $node_type"
+            params["node_type"] = node_type
+
+        count_q = (
+            f"MATCH (n:EvidenceNode {{business_id: $business_id, graph_version: $graph_version{where_extra}}}) "
+            "RETURN count(n) AS total"
+        )
+        data_q = (
+            f"MATCH (n:EvidenceNode {{business_id: $business_id, graph_version: $graph_version{where_extra}}}) "
+            "RETURN properties(n) AS props "
+            "ORDER BY n.node_id ASC "
+            "SKIP $offset LIMIT $limit"
+        )
+
+        with self._client.driver.session(database=self._client.database) as session:
+            total_row = self._run_read(session, count_q, **params).single()
+            total = int(total_row["total"]) if total_row else 0
+            rows = list(self._run_read(session, data_q, **params))
+
+        items = [
+            {
+                "node_id": r["props"].get("node_id"),
+                "node_type": r["props"].get("node_type"),
+                "evidence_classification": r["props"].get("evidence_classification"),
+                "uncertainty_status": r["props"].get("uncertainty_status"),
+                "construction_provenance": r["props"].get("construction_provenance"),
+                "source_references": _parse_json_prop(r["props"].get("source_references_json"), []),
+                "properties": _parse_json_prop(r["props"].get("properties_json"), {}),
+                "created_at": r["props"].get("created_at"),
+                "updated_at": r["props"].get("updated_at"),
+            }
+            for r in rows
+        ]
+        return {
+            "items": items,
+            "total": total,
+            "offset": safe_offset,
+            "limit": clamped_limit,
+            "has_more": (safe_offset + len(items)) < total,
+        }
+
+    def list_relationships_paginated(
+        self,
+        *,
+        business_id: str,
+        graph_version: str,
+        relationship_types: list[str] | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Deterministic, read-only paginated relationship listing scoped to business_id and graph_version."""
+        clamped_limit = self._clamp_limit(limit)
+        safe_offset = max(0, int(offset))
+        rel_filter = ""
+        if relationship_types:
+            validated_rels = self._validate_rel_types(relationship_types)
+            rel_filter = ":" + "|".join(validated_rels)
+
+        params: dict[str, Any] = {
+            "business_id": business_id,
+            "graph_version": graph_version,
+            "offset": safe_offset,
+            "limit": clamped_limit,
+        }
+        count_q = (
+            f"MATCH (s:EvidenceNode {{business_id: $business_id, graph_version: $graph_version}})"
+            f"-[r{rel_filter}]->"
+            "(t:EvidenceNode {business_id: $business_id, graph_version: $graph_version}) "
+            "RETURN count(r) AS total"
+        )
+        data_q = (
+            f"MATCH (s:EvidenceNode {{business_id: $business_id, graph_version: $graph_version}})"
+            f"-[r{rel_filter}]->"
+            "(t:EvidenceNode {business_id: $business_id, graph_version: $graph_version}) "
+            "RETURN s.node_id AS source_node_id, s.node_type AS source_node_type, "
+            "       t.node_id AS target_node_id, t.node_type AS target_node_type, "
+            "       properties(r) AS rel_props "
+            "ORDER BY r.relationship_id ASC "
+            "SKIP $offset LIMIT $limit"
+        )
+
+        with self._client.driver.session(database=self._client.database) as session:
+            total_row = self._run_read(session, count_q, **params).single()
+            total = int(total_row["total"]) if total_row else 0
+            rows = list(self._run_read(session, data_q, **params))
+
+        items = [
+            {
+                "relationship_id": r["rel_props"].get("relationship_id"),
+                "relationship_type": r["rel_props"].get("relationship_type"),
+                "source_node_id": r["source_node_id"],
+                "source_node_type": r["source_node_type"],
+                "target_node_id": r["target_node_id"],
+                "target_node_type": r["target_node_type"],
+                "evidence_classification": r["rel_props"].get("evidence_classification"),
+                "uncertainty_status": r["rel_props"].get("uncertainty_status"),
+                "supporting_evidence_ids": _parse_json_prop(
+                    r["rel_props"].get("supporting_evidence_ids_json"), []
+                ),
+                "rationale": r["rel_props"].get("rationale"),
+                "construction_provenance": r["rel_props"].get("construction_provenance"),
+            }
+            for r in rows
+        ]
+        return {
+            "items": items,
+            "total": total,
+            "offset": safe_offset,
+            "limit": clamped_limit,
+            "has_more": (safe_offset + len(items)) < total,
+        }
 
     @staticmethod
     def forbid_write_operation(operation: str) -> None:

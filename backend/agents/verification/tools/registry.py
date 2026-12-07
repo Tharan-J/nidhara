@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
 from agents.evidence.tools.registry import ToolPermission, _clean_json_schema
+from app.core.config import get_settings
 from app.core.exceptions import ToolExecutionError
 from app.core.logging import get_logger
 from app.graph.read_only import ReadOnlyEvidenceGraphReader
@@ -44,6 +45,7 @@ class VerificationToolContext:
     visited_relationships: set[str] = field(default_factory=set)
     retrieved_evidence_refs: set[str] = field(default_factory=set)
     tool_execution_ids: list[str] = field(default_factory=list)
+    tool_timeout_seconds: float | None = None
 
 
 @dataclass
@@ -120,9 +122,19 @@ class VerificationToolRegistry:
         tool_name: str,
         raw_args: dict[str, Any],
         iteration: int,
+        timeout_seconds: float | None = None,
     ) -> dict[str, Any]:
         """Validate permissions & inputs, execute tool, and persist typed execution trace."""
         start = time.monotonic()
+        effective_timeout = (
+            float(timeout_seconds)
+            if timeout_seconds is not None
+            else (
+                float(ctx.tool_timeout_seconds)
+                if ctx.tool_timeout_seconds is not None
+                else float(get_settings().verification_agent_tool_timeout_seconds)
+            )
+        )
         target_entity = _extract_target_entity(raw_args)
         args_summary = json.dumps(raw_args, default=str)[:2000]
 
@@ -194,7 +206,28 @@ class VerificationToolRegistry:
 
         try:
             result = spec.handler(ctx, validated_args)
-            duration_ms = int((time.monotonic() - start) * 1000)
+            elapsed = time.monotonic() - start
+            duration_ms = int(elapsed * 1000)
+            if elapsed > effective_timeout:
+                msg = f"Tool '{tool_name}' exceeded timeout of {effective_timeout:.2f}s (elapsed {elapsed:.2f}s)."
+                rec = ctx.audit_service.record_tool_execution(
+                    verification_id=ctx.verification_id,
+                    workflow_id=ctx.workflow_id,
+                    business_id=ctx.business_id,
+                    calling_agent=ctx.calling_agent,
+                    thread_id=ctx.thread_id,
+                    iteration=iteration,
+                    tool_name=tool_name,
+                    target_entity_id=target_entity,
+                    graph_version=ctx.graph_version,
+                    input_parameters_summary=args_summary,
+                    structured_result_summary="",
+                    status="TIMEOUT",
+                    error_message=msg,
+                    duration_ms=duration_ms,
+                )
+                ctx.tool_execution_ids.append(rec.execution_id)
+                return {"error": msg}
             result_summary = json.dumps(result, default=str)[:4000]
             rec = ctx.audit_service.record_tool_execution(
                 verification_id=ctx.verification_id,
@@ -214,6 +247,27 @@ class VerificationToolRegistry:
             )
             ctx.tool_execution_ids.append(rec.execution_id)
             return result
+        except TimeoutError as exc:
+            duration_ms = int((time.monotonic() - start) * 1000)
+            msg = f"Tool '{tool_name}' timed out: {exc}"
+            rec = ctx.audit_service.record_tool_execution(
+                verification_id=ctx.verification_id,
+                workflow_id=ctx.workflow_id,
+                business_id=ctx.business_id,
+                calling_agent=ctx.calling_agent,
+                thread_id=ctx.thread_id,
+                iteration=iteration,
+                tool_name=tool_name,
+                target_entity_id=target_entity,
+                graph_version=ctx.graph_version,
+                input_parameters_summary=args_summary,
+                structured_result_summary="",
+                status="TIMEOUT",
+                error_message=msg,
+                duration_ms=duration_ms,
+            )
+            ctx.tool_execution_ids.append(rec.execution_id)
+            return {"error": msg}
         except ToolExecutionError as exc:
             duration_ms = int((time.monotonic() - start) * 1000)
             rec = ctx.audit_service.record_tool_execution(

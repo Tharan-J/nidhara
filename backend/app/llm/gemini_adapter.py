@@ -125,6 +125,7 @@ class GeminiErrorClassification:
     google_retry_delay_s: float | None
     retryable: bool
     reason: str
+    error_category: str = "non_retryable_error"
 
 
 def _parse_seconds(raw: Any) -> float | None:
@@ -193,18 +194,41 @@ def classify_gemini_error(exc: Exception) -> GeminiErrorClassification:
             google_retry_delay_s=google_retry_delay_s,
             retryable=False,
             reason=f"Permanent HTTP {status_code} error",
+            error_category="permanent_http_error",
         )
 
     if status_code == 429:
         q_lower = (quota_id or "").lower()
         msg_lower = msg.lower()
-        if "perday" in q_lower or "daily" in q_lower or "per day" in msg_lower or "billing" in msg_lower:
+        is_per_minute = (
+            "perminute" in q_lower
+            or "per_minute" in q_lower
+            or "per minute" in msg_lower
+            or "rate limit" in msg_lower
+        )
+        is_daily_or_billing = (
+            "perday" in q_lower
+            or "per_day" in q_lower
+            or "daily" in q_lower
+            or "per day" in msg_lower
+            or "daily limit" in msg_lower
+            or "billing account" in msg_lower
+            or "billing not enabled" in msg_lower
+            or "limit: 0" in msg_lower
+            or (
+                "billing" in msg_lower
+                and "check your plan and billing details" not in msg_lower
+                and not is_per_minute
+            )
+        )
+        if is_daily_or_billing:
             return GeminiErrorClassification(
                 status_code=429,
                 quota_id=quota_id,
                 google_retry_delay_s=google_retry_delay_s,
                 retryable=False,
                 reason="Daily or billing quota exhausted; not retrying",
+                error_category="daily_or_billing_quota",
             )
         return GeminiErrorClassification(
             status_code=429,
@@ -212,6 +236,7 @@ def classify_gemini_error(exc: Exception) -> GeminiErrorClassification:
             google_retry_delay_s=google_retry_delay_s,
             retryable=True,
             reason="Transient 429 rate-limit exhausted",
+            error_category="transient_rate_limit",
         )
 
     if status_code in {500, 502, 503, 504}:
@@ -221,16 +246,18 @@ def classify_gemini_error(exc: Exception) -> GeminiErrorClassification:
             google_retry_delay_s=google_retry_delay_s,
             retryable=True,
             reason=f"Transient HTTP {status_code} server error",
+            error_category="transient_server_error",
         )
 
     # Network-level transient failures
-    if any(tok in type(exc).__name__ for tok in ("ConnectError", "Timeout", "ReadError")):
+    if any(tok in type(exc).__name__ for tok in ("ConnectError", "Timeout", "ReadError", "RemoteProtocolError", "ProtocolError")) or "server disconnected" in msg.lower():
         return GeminiErrorClassification(
             status_code=status_code,
             quota_id=quota_id,
             google_retry_delay_s=google_retry_delay_s,
             retryable=True,
             reason=f"Transient network error: {type(exc).__name__}",
+            error_category="transient_network_error",
         )
 
     return GeminiErrorClassification(
@@ -239,6 +266,7 @@ def classify_gemini_error(exc: Exception) -> GeminiErrorClassification:
         google_retry_delay_s=google_retry_delay_s,
         retryable=False,
         reason="Non-retryable error",
+        error_category="non_retryable_error",
     )
 
 
@@ -265,6 +293,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
         self._max_retries = settings.gemini_max_retries
         self._max_retry_delay = settings.gemini_max_retry_delay_seconds
         self._retry_jitter = settings.gemini_retry_jitter
+        self._request_timeout_ms = int(settings.gemini_request_timeout_seconds * 1000)
         self._limiter = rate_limiter or get_shared_gemini_rate_limiter()
         self._sleeper = sleeper
 
@@ -273,7 +302,8 @@ class GeminiProviderAdapter(LLMProviderAdapter):
         else:
             # Disable SDK-level retries so GeminiProviderAdapter owns the exact retry budget
             http_opts = types.HttpOptions(
-                retry_options=types.HttpRetryOptions(attempts=1)
+                timeout=self._request_timeout_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
             )
             self._client = genai.Client(
                 api_key=settings.gemini_api_key,
@@ -341,7 +371,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
         return contents
 
     def _compute_retry_delay(self, attempt: int, google_retry_delay_s: float | None) -> float:
-        fallback = min(float(2**attempt), self._max_retry_delay)
+        fallback = min(float(2 ** (attempt + 1)), self._max_retry_delay)
         base = max(google_retry_delay_s or 0.0, fallback)
         if self._retry_jitter:
             jitter = random.uniform(0.0, min(2.0, max(0.25, base * 0.15)))
@@ -370,6 +400,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
         contents = self._build_contents(messages)
 
         response = None
+        retries_used = 0
         for attempt in range(self._max_retries + 1):
             wait_s = self._limiter.acquire()
             req_ts = datetime.now(timezone.utc).isoformat()
@@ -379,6 +410,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
                     contents=contents,
                     config=config,
                 )
+                retries_used = attempt
                 logger.info(
                     "gemini_api_request",
                     model=self._model,
@@ -390,6 +422,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
                     actual_retry_delay_s=0.0,
                     rate_limit_wait_s=round(wait_s, 3),
                     outcome="SUCCESS",
+                    error_category=None,
                 )
                 break
             except Exception as exc:
@@ -415,8 +448,16 @@ class GeminiProviderAdapter(LLMProviderAdapter):
                         rate_limit_wait_s=round(wait_s, 3),
                         outcome="FAILED",
                         reason=classified.reason,
+                        error_category=classified.error_category,
                     )
-                    raise LLMProviderError(f"Gemini API call failed: {exc}") from exc
+                    err = LLMProviderError(
+                        f"Gemini API call failed [{classified.error_category}, retries={attempt}]: {exc}"
+                    )
+                    err.error_category = classified.error_category  # type: ignore[attr-defined]
+                    err.retry_count = attempt  # type: ignore[attr-defined]
+                    err.status_code = classified.status_code  # type: ignore[attr-defined]
+                    err.quota_id = classified.quota_id  # type: ignore[attr-defined]
+                    raise err from exc
 
                 delay_s = self._compute_retry_delay(attempt, classified.google_retry_delay_s)
                 logger.warning(
@@ -431,6 +472,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
                     rate_limit_wait_s=round(wait_s, 3),
                     outcome="RETRY",
                     reason=classified.reason,
+                    error_category=classified.error_category,
                 )
                 self._sleeper(delay_s)
 
@@ -464,6 +506,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
         usage = TokenUsage(
             prompt_tokens=getattr(usage_meta, "prompt_token_count", 0) or 0,
             completion_tokens=getattr(usage_meta, "candidates_token_count", 0) or 0,
+            cached_tokens=getattr(usage_meta, "cached_content_token_count", 0) or 0,
             total_tokens=getattr(usage_meta, "total_token_count", 0) or 0,
         )
 
@@ -473,4 +516,5 @@ class GeminiProviderAdapter(LLMProviderAdapter):
             usage=usage,
             model=self._model,
             provider="gemini",
+            retry_count=retries_used,
         )

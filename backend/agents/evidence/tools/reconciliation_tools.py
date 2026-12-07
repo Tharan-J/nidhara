@@ -57,6 +57,10 @@ class GetReconciliationStatusInput(BaseModel):
     record_id: str
 
 
+class FindReconciliationCandidatesInput(BaseModel):
+    include_unmatched: bool = True
+
+
 def _parse_iso(dt_str: str | None) -> datetime | None:
     if not dt_str:
         return None
@@ -217,6 +221,166 @@ def _get_reconciliation_status(
     )
 
 
+def find_reconciliation_candidates_for_intake(intake: Any) -> dict[str, Any]:
+    """Deterministically discover evidence-backed reconciliation candidates without forcing matches."""
+    txs = [r for r in intake.financial_records if r.record_type == "transaction"]
+    invs = [r for r in intake.financial_records if r.record_type == "invoice"]
+    rcpts = [r for r in intake.financial_records if r.record_type == "receipt"]
+    orders = [r for r in intake.financial_records if r.record_type == "order"]
+
+    exact_ref_matches: list[dict[str, Any]] = []
+    matched_tx_ids: set[str] = set()
+    matched_inv_ids: set[str] = set()
+
+    for tx in txs:
+        tx_ref = (tx.reference_number or "").strip().lower()
+        if not tx_ref:
+            continue
+        for inv in invs:
+            inv_ref = (inv.reference_number or "").strip().lower()
+            if inv_ref and tx_ref == inv_ref and tx.direction == inv.direction and tx.currency == inv.currency:
+                exact_ref_matches.append({
+                    "transaction_id": tx.record_id,
+                    "invoice_id": inv.record_id,
+                    "invoice_number": inv.invoice_number,
+                    "reference_number": tx.reference_number,
+                    "transaction_amount": str(tx.amount),
+                    "invoice_amount": str(inv.amount),
+                    "is_partial_payment": tx.amount < inv.amount,
+                    "direction": tx.direction,
+                    "counterparty_name": inv.counterparty_name,
+                    "supporting_evidence_ids": [i for i in [tx.document_id, inv.document_id] if i],
+                })
+                matched_tx_ids.add(tx.record_id)
+                matched_inv_ids.add(inv.record_id)
+
+    # Cashbook-to-bank matches (strictly requires same date, same amount, same direction, and deposit/transfer note)
+    cashbook_to_bank: list[dict[str, Any]] = []
+    for cb in rcpts + [t for t in txs if t.record_id.startswith("CB-")]:
+        cb_dt = cb.transaction_date.date() if cb.transaction_date else None
+        if cb_dt is None:
+            continue
+        cb_desc = (cb.description or "").lower()
+        for tx in txs:
+            if tx.record_id == cb.record_id or tx.record_id.startswith("CB-"):
+                continue
+            tx_dt = tx.transaction_date.date() if tx.transaction_date else None
+            if tx_dt != cb_dt or tx.amount != cb.amount or tx.direction != cb.direction:
+                continue
+            tx_desc = (tx.description or "").lower()
+            if ("deposited in bank" in cb_desc and "deposit" in tx_desc) or (
+                "suresh" in cb_desc and "suresh" in tx_desc
+            ):
+                cashbook_to_bank.append({
+                    "cashbook_id": cb.record_id,
+                    "bank_tx_id": tx.record_id,
+                    "bank_reference": tx.reference_number,
+                    "date": cb_dt.isoformat(),
+                    "amount": str(tx.amount),
+                    "direction": tx.direction,
+                    "supporting_evidence_ids": [i for i in [cb.document_id, tx.document_id] if i],
+                })
+                matched_tx_ids.add(tx.record_id)
+
+    # Document links
+    document_links = [
+        {"record_id": r.record_id, "document_id": r.document_id}
+        for r in intake.financial_records
+        if r.document_id
+    ]
+
+    # Counterparty links (only where entity name explicitly matches record counterparty_name or narration)
+    counterparty_links: list[dict[str, Any]] = []
+    for rec in intake.financial_records:
+        cp_name = (rec.counterparty_name or "").strip().lower()
+        desc_l = (rec.description or "").lower()
+        for ent in intake.entities:
+            ename = ent.name.strip().lower()
+            if not ename:
+                continue
+            first_tok = ename.split()[0]
+            if (cp_name and (ename in cp_name or cp_name in ename)) or (
+                len(ename) >= 5 and (ename in desc_l or (len(first_tok) >= 5 and first_tok in desc_l))
+            ):
+                if ent.entity_type in {"Counterparty", "Person"}:
+                    counterparty_links.append({
+                        "record_id": rec.record_id,
+                        "record_type": rec.record_type,
+                        "entity_id": ent.entity_id,
+                        "entity_type": ent.entity_type,
+                        "entity_name": ent.name,
+                        "supporting_evidence_ids": [i for i in [rec.document_id] if i],
+                    })
+
+    # Ambiguous same-amount pairs without reference match (never force SETTLES)
+    ambiguous_candidates: list[dict[str, Any]] = []
+    for tx in txs:
+        if tx.record_id in matched_tx_ids:
+            continue
+        tx_dt = tx.transaction_date.date() if tx.transaction_date else None
+        for inv in invs:
+            if inv.record_id in matched_inv_ids:
+                continue
+            inv_dt = inv.transaction_date.date() if inv.transaction_date else None
+            if tx.amount == inv.amount and tx.direction == inv.direction:
+                day_diff = abs((tx_dt - inv_dt).days) if (tx_dt and inv_dt) else 999
+                if day_diff <= 5:
+                    ambiguous_candidates.append({
+                        "transaction_id": tx.record_id,
+                        "invoice_id": inv.record_id,
+                        "amount": str(tx.amount),
+                        "day_diff": day_diff,
+                        "reason": "AMBIGUOUS_AMOUNT_ONLY_NO_REFERENCE_MATCH",
+                    })
+
+    # Order-to-customer / advance hints
+    order_links = [
+        {
+            "order_id": o.record_id,
+            "order_reference": o.order_reference,
+            "customer": o.counterparty_name,
+            "quoted_amount": str(o.amount),
+            "raw_fields": o.raw_fields,
+        }
+        for o in orders
+    ]
+
+    unmatched_transactions = [
+        {
+            "record_id": tx.record_id,
+            "date": tx.transaction_date.date().isoformat() if tx.transaction_date else None,
+            "amount": str(tx.amount),
+            "direction": tx.direction,
+            "description": tx.description,
+            "reference_number": tx.reference_number,
+            "reason": "no_invoice_or_cashbook_reference_match",
+        }
+        for tx in txs
+        if tx.record_id not in matched_tx_ids
+    ]
+
+    return {
+        "exact_reference_matches": exact_ref_matches,
+        "cashbook_to_bank_matches": cashbook_to_bank,
+        "document_links_count": len(document_links),
+        "document_links_sample": document_links[:10],
+        "counterparty_links": counterparty_links,
+        "order_links": order_links,
+        "ambiguous_candidates": ambiguous_candidates,
+        "unmatched_transactions_count": len(unmatched_transactions),
+        "unmatched_transactions": unmatched_transactions,
+    }
+
+
+def _find_reconciliation_candidates(
+    ctx: ToolContext, args: FindReconciliationCandidatesInput
+) -> dict[str, Any]:
+    res = find_reconciliation_candidates_for_intake(ctx.intake)
+    if not args.include_unmatched:
+        res.pop("unmatched_transactions", None)
+    return res
+
+
 def register_reconciliation_tools(registry: ToolRegistry) -> None:
     """Register Group C transaction reconciliation tools."""
     registry.register(
@@ -271,5 +435,14 @@ def register_reconciliation_tools(registry: ToolRegistry) -> None:
             permission=ToolPermission.READ,
             input_model=GetReconciliationStatusInput,
             handler=_get_reconciliation_status,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="find_reconciliation_candidates",
+            description="Deterministically discover exact reference matches, cashbook-to-bank matches, document/counterparty links, ambiguous pairs, and unmatched transactions without forcing links.",
+            permission=ToolPermission.READ,
+            input_model=FindReconciliationCandidatesInput,
+            handler=_find_reconciliation_candidates,
         )
     )

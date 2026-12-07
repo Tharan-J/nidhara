@@ -3,10 +3,26 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, JSON, Numeric, String, Text, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+_JSONB = JSONB().with_variant(JSON(), "sqlite")
 
 
 def _utcnow() -> datetime:
@@ -47,6 +63,7 @@ class EvidenceRunRecord(Base):
     )
 
 
+
 class ToolExecutionTraceRecord(Base):
     """Immutable trace of every tool invocation made by the Evidence Agent."""
 
@@ -76,10 +93,15 @@ class LLMUsageRecord(Base):
     agent_name: Mapped[str] = mapped_column(
         String(64), default="unknown", server_default="unknown", index=True, nullable=False
     )
+    execution_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    component: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="SUCCESS", server_default="SUCCESS", nullable=False)
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
     model: Mapped[str] = mapped_column(String(128), nullable=False)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cached_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     total_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
@@ -158,6 +180,16 @@ class TransactionAllocationRecord(Base):
     """Deterministic payment-to-invoice allocation ledger."""
 
     __tablename__ = "transaction_allocations"
+    __table_args__ = (
+        UniqueConstraint(
+            "business_id",
+            "graph_version",
+            "transaction_id",
+            "invoice_id",
+            name="uq_tx_inv_allocation",
+        ),
+        CheckConstraint("allocated_amount > 0", name="ck_allocation_positive"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
@@ -196,6 +228,7 @@ class VerificationRunRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
+
 
 
 class AuditEventRecord(Base):
@@ -274,6 +307,7 @@ class InvestigationTaskRecord(Base):
     )
 
 
+
 class InvestigationFindingRecord(Base):
     """Structured financial verification finding linked to task and evidence references."""
 
@@ -303,6 +337,7 @@ class InvestigationFindingRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
     )
+
 
 
 class FindingHistoryRecord(Base):
@@ -413,6 +448,7 @@ class OwnerFinancialInterpretationRecord(Base):
     )
 
 
+
 class OwnerApprovalRecord(Base):
     """Explicit owner approval/dispute record for a business-context interpretation."""
 
@@ -492,6 +528,7 @@ class CrossInvestigationConflictRecord(Base):
     )
 
 
+
 class ConflictResolutionHistoryRecord(Base):
     """Append-only history of cross-investigation conflict resolutions."""
 
@@ -537,3 +574,410 @@ class DossierVersionRecord(Base):
     section_8_audit_traceability: Mapped[str] = mapped_column(Text, nullable=False)
     disclosure_included: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# Nidhara Case Agent Assessment, Scheme, Dossier & Durable Job Models
+# ---------------------------------------------------------------------------
+
+
+class CaseAssessmentRecord(Base):
+    """Top-level business credit appraisal case keyed by case_id."""
+
+    __tablename__ = "case_assessments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    case_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    latest_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    loan_purpose: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    requested_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    requested_tenure_months: Mapped[int] = mapped_column(Integer, nullable=False)
+    proposed_interest_rate_pct: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+
+class CaseAssessmentVersionRecord(Base):
+    """Immutable versioned Case Assessment snapshot (INITIAL or UPDATED)."""
+
+    __tablename__ = "case_assessment_versions"
+    __table_args__ = (
+        UniqueConstraint("case_id", "version_number", name="uq_case_assessment_version"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    version_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    case_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessments.case_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    assessment_stage: Mapped[str] = mapped_column(String(32), nullable=False)  # INITIAL | UPDATED
+    graph_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("verification_runs.verification_id"), index=True, nullable=True
+    )
+    supersedes_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    methodology_version: Mapped[str] = mapped_column(String(32), default="1.3.0", nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(32), default="1.0.0", nullable=False)
+    assessment_period_start: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    assessment_period_end: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    consistency_tier: Mapped[str] = mapped_column(String(64), default="INSUFFICIENT_DATA", nullable=False)
+    business_profile_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    exploration_manifest_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    assessment_dimensions_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    limitations_summary_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    calculated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseMetricResultRecord(Base):
+    """Deterministic financial metric result scoped to a CaseAssessmentVersion."""
+
+    __tablename__ = "case_metric_results"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    metric_result_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    metric_code: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    metric_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    value_numeric: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
+    value_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    unit: Mapped[str] = mapped_column(String(32), nullable=False)
+    assessment_period: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    calculation_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    formula_applied: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    limitations_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseMetricEvidenceRefRecord(Base):
+    """Normalized evidence provenance link for a CaseMetricResult."""
+
+    __tablename__ = "case_metric_evidence_refs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ref_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    metric_result_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_metric_results.metric_result_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    neo4j_node_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    neo4j_relationship_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    source_document_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    evidence_classification: Mapped[str] = mapped_column(String(32), default="REQUIRES_REVIEW", nullable=False)
+    uncertainty_status: Mapped[str] = mapped_column(String(32), default="SUPPORTED", nullable=False)
+    verification_state: Mapped[str] = mapped_column(String(32), default="UNVERIFIED", nullable=False)
+    role_in_metric: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class CaseDomainCoverageRecord(Base):
+    """Domain-based evidence sufficiency tracking (completeness separate from provenance)."""
+
+    __tablename__ = "case_domain_coverages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    coverage_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    domain_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    completeness_status: Mapped[str] = mapped_column(String(32), nullable=False)  # COMPLETE | PARTIAL | MISSING
+    missing_facts_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    provenance_breakdown_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+
+
+class CaseRevenuePeriodCoverageRecord(Base):
+    """Per-month 4-channel revenue coverage ledger."""
+
+    __tablename__ = "case_revenue_period_coverages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    period_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    year_month: Mapped[str] = mapped_column(String(7), nullable=False)  # YYYY-MM
+    bank_statements_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    upi_pos_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    invoices_orders_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    cash_sales_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    applicable_channels_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    month_classification: Mapped[str] = mapped_column(String(32), nullable=False)
+    observed_revenue: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0.00"), nullable=False)
+
+
+class CaseCalculationAssumptionRecord(Base):
+    """Explicit calculation assumption or limitation attached to an assessment version."""
+
+    __tablename__ = "case_calculation_assumptions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    assumption_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    metric_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    assumption_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    assumption_value: Mapped[str] = mapped_column(Text, nullable=False)
+    rationale: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    is_limitation: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseStressScenarioRecord(Base):
+    """Deterministic financial stress-test scenario result."""
+
+    __tablename__ = "case_stress_scenarios"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scenario_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    scenario_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    parameters_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    results_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseAssessmentFindingRecord(Base):
+    """Structured, auditable Case Agent finding (replaces hidden chain-of-thought)."""
+
+    __tablename__ = "case_assessment_findings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    finding_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    category: Mapped[str] = mapped_column(String(64), nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_refs_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    calculation_refs_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    graph_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    assumptions_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    assessment_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    limitations_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    recommended_next_action: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseSchemeEvaluationRecord(Base):
+    """Rules-based Central & Tamil Nadu scheme eligibility evaluation."""
+
+    __tablename__ = "case_scheme_evaluations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    evaluation_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), index=True, nullable=False
+    )
+    scheme_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    scheme_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    jurisdiction: Mapped[str] = mapped_column(String(32), nullable=False)  # CENTRAL | TAMIL_NADU
+    rule_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_reference: Mapped[str] = mapped_column(Text, nullable=False)
+    last_verified_date: Mapped[str] = mapped_column(String(32), nullable=False)
+    applicant_eligibility_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    facility_eligibility_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    benefit_eligibility_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    overall_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    matched_conditions_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    unmet_conditions_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    missing_conditions_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    required_documents_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseDossierVersionRecord(Base):
+    """16-section lender-ready Case Dossier persisted per CaseAssessmentVersion."""
+
+    __tablename__ = "case_dossier_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    dossier_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    case_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessments.case_id"), index=True, nullable=False
+    )
+    version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), unique=True, index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    assessment_stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    graph_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    sections_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, nullable=False)
+    comparison_summary_json: Mapped[dict[str, Any] | None] = mapped_column(_JSONB, nullable=True)
+    rendered_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseBravestReassessmentRecord(Base):
+    """Audit link between an INITIAL version, Bravest verification run, and UPDATED version."""
+
+    __tablename__ = "case_bravest_reassessments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    reassessment_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    case_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessments.case_id"), index=True, nullable=False
+    )
+    prior_version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), nullable=False
+    )
+    updated_version_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessment_versions.version_id"), nullable=False
+    )
+    verification_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("verification_runs.verification_id"), index=True, nullable=False
+    )
+    post_verification_unverified_node_ids_json: Mapped[list[str]] = mapped_column(
+        _JSONB, default=list, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class CaseBravestReassessmentItemRecord(Base):
+    """Normalized per-metric delta record for a Bravest-triggered reassessment."""
+
+    __tablename__ = "case_bravest_reassessment_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    item_id: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    reassessment_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_bravest_reassessments.reassessment_id"), index=True, nullable=False
+    )
+    bravest_finding_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    affected_metric_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    recomputed: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    delta_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+
+
+class CaseAssessmentJobRecord(Base):
+    """Durable PostgreSQL-backed background job queue for Case Agent assessments."""
+
+    __tablename__ = "case_assessment_jobs"
+    __table_args__ = (
+        Index(
+            "uq_active_case_job",
+            "case_id",
+            "job_type",
+            unique=True,
+            postgresql_where=text("status IN ('PENDING', 'CLAIMED', 'RUNNING', 'RETRY_WAIT')"),
+            sqlite_where=text("status IN ('PENDING', 'CLAIMED', 'RUNNING', 'RETRY_WAIT')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    case_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessments.case_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    job_type: Mapped[str] = mapped_column(String(32), nullable=False)  # INITIAL | UPDATED
+    target_graph_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    applicable_channels_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    locked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class SchemeCatalogueRecord(Base):
+    """Government scheme catalogue imported from CSV and evaluated by SchemeIntelligenceEngine."""
+
+    __tablename__ = "scheme_catalogue"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scheme_code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    scheme_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    government_level: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    implementing_agency: Mapped[str] = mapped_column(Text, nullable=False)
+    scheme_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    geography: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    eligible_sectors: Mapped[str] = mapped_column(Text, nullable=False)
+    business_stage: Mapped[str] = mapped_column(String(128), nullable=False)
+    beneficiary_type: Mapped[str] = mapped_column(Text, nullable=False)
+    project_cost_min_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    project_cost_max_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    credit_facility_max_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    credit_facility_max_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subsidy_rate_min_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    subsidy_rate_max_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    subsidy_rate_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subsidy_cap_inr: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    interest_subvention_pct: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    interest_subvention_raw: Mapped[str | None] = mapped_column(Text, nullable=True)
+    collateral_rule: Mapped[str] = mapped_column(Text, nullable=False)
+    who_applies: Mapped[str] = mapped_column(Text, nullable=False)
+    application_procedure: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    eligibility_rules_json: Mapped[list[dict[str, Any]]] = mapped_column(_JSONB, default=list, nullable=False)
+    project_cost_limits_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    required_documents_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    official_source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    supporting_source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    source_status: Mapped[str] = mapped_column(String(64), nullable=False)
+    review_required: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    researched_on: Mapped[str] = mapped_column(String(32), nullable=False)
+    catalogue_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    rule_version: Mapped[str] = mapped_column(String(32), default="1.0", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class CaseExecutionRecord(Base):
+    """Synchronous Case Orchestrator execution record tracking stage statuses and outputs."""
+
+    __tablename__ = "case_executions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, index=True, nullable=True)
+    case_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("case_assessments.case_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    graph_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    overall_status: Mapped[str] = mapped_column(String(32), default="RUNNING", nullable=False)
+    business_understanding_status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
+    investigation_status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
+    financial_appraisal_status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
+    scheme_evaluation_status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
+    bravest_verification_status: Mapped[str] = mapped_column(String(32), default="NOT_REQUESTED", nullable=False)
+    initial_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    updated_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    initial_dossier_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    updated_dossier_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    clarification_ids_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    errors_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

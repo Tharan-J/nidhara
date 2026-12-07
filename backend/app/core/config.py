@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     app_name: str = Field(default="Nidhara Evidence Backend")
     app_env: str = Field(default="development")
     log_level: str = Field(default="INFO")
+    auth_mode: str = Field(default="disabled")
 
     # Gemini LLM configuration
     gemini_api_key: str = Field(default="")
@@ -28,19 +29,26 @@ class Settings(BaseSettings):
     gemini_max_retries: int = Field(default=4, ge=0, le=10)
     gemini_max_retry_delay_seconds: float = Field(default=60.0, ge=1.0, le=300.0)
     gemini_retry_jitter: bool = Field(default=True)
+    gemini_request_timeout_seconds: float = Field(default=45.0, ge=1.0, le=300.0)
 
     # Evidence Agent execution bounds
     evidence_agent_max_iterations: int = Field(default=40, ge=1, le=200)
-    evidence_agent_max_tool_calls: int = Field(default=120, ge=1, le=500)
+    evidence_agent_max_tool_calls: int = Field(default=350, ge=1, le=1000)
     evidence_agent_tool_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    evidence_agent_execution_timeout_seconds: float = Field(default=180.0, ge=5.0, le=1200.0)
 
     # Verification Agent execution bounds
     verification_agent_max_iterations: int = Field(default=25, ge=1, le=200)
     verification_agent_max_thread_iterations: int = Field(default=15, ge=1, le=100)
     verification_agent_max_tool_calls: int = Field(default=150, ge=1, le=500)
     verification_agent_tool_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    verification_agent_execution_timeout_seconds: float = Field(default=600.0, ge=5.0, le=1800.0)
     verification_agent_max_parallel_threads: int = Field(default=1, ge=1, le=10)
     verification_agent_graph_traversal_limit: int = Field(default=50, ge=5, le=200)
+
+    # Case Agent execution bounds
+    case_agent_execution_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    case_agent_tool_timeout_seconds: int = Field(default=30, ge=1, le=300)
 
     # PostgreSQL
     database_url: str = Field(
@@ -52,6 +60,7 @@ class Settings(BaseSettings):
     neo4j_user: str = Field(default="neo4j")
     neo4j_password: str = Field(default="nidhara_neo4j_password")
     neo4j_database: str = Field(default="neo4j")
+    neo4j_query_timeout_seconds: float = Field(default=15.0, ge=1.0, le=300.0)
 
 
 @lru_cache

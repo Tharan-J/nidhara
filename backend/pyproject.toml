@@ -19,6 +19,7 @@ dependencies = [
     "langgraph>=0.2.50",
     "google-genai>=1.0.0",
     "structlog>=24.4.0",
+    "weasyprint>=62.0",
 ]
 
 [tool.setuptools.packages.find]

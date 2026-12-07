@@ -1,12 +1,13 @@
 """LangGraph StateGraph definition for the Evidence Agent."""
 
+import time
 from typing import Any
 from langgraph.graph import END, StateGraph
 
 from app.core.config import get_settings
-from app.core.exceptions import AgentExecutionLimitError
+from app.core.exceptions import AgentExecutionLimitError, LLMProviderError
 from app.core.logging import get_logger
-from app.llm.base import LLMProviderAdapter
+from app.llm.base import LLMProviderAdapter, TokenUsage
 from app.llm.usage_tracker import LLMUsageTracker
 from agents.evidence.prompts.system_prompt import (
     EVIDENCE_AGENT_SYSTEM_PROMPT,
@@ -28,9 +29,15 @@ def build_evidence_agent_graph(
     registry: ToolRegistry,
     ctx: ToolContext,
     usage_tracker: LLMUsageTracker,
+    deadline_monotonic: float | None = None,
 ):
     """Compile and return the LangGraph StateGraph for Evidence Agent execution."""
     settings = get_settings()
+    deadline = (
+        deadline_monotonic
+        if deadline_monotonic is not None
+        else (time.monotonic() + float(settings.evidence_agent_execution_timeout_seconds))
+    )
     system_instruction = (
         f"[System Prompt v{SYSTEM_PROMPT_VERSION} | Tool Guide v{TOOL_GUIDE_VERSION}]\n\n"
         f"{EVIDENCE_AGENT_SYSTEM_PROMPT}\n\n"
@@ -39,6 +46,10 @@ def build_evidence_agent_graph(
     tool_defs = registry.get_llm_tool_definitions()
 
     def reason_node(state: EvidenceAgentState) -> dict[str, Any]:
+        if time.monotonic() > deadline:
+            raise AgentExecutionLimitError(
+                f"Evidence Agent exceeded execution deadline ({settings.evidence_agent_execution_timeout_seconds}s)."
+            )
         if state["iterations"] >= settings.evidence_agent_max_iterations:
             raise AgentExecutionLimitError(
                 f"Exceeded max iterations ({settings.evidence_agent_max_iterations})."
@@ -49,11 +60,27 @@ def build_evidence_agent_graph(
             )
 
         next_iter = state["iterations"] + 1
-        response = llm.generate_with_tools(
-            system_instruction=system_instruction,
-            messages=state["messages"],
-            tools=tool_defs,
-        )
+        try:
+            response = llm.generate_with_tools(
+                system_instruction=system_instruction,
+                messages=state["messages"],
+                tools=tool_defs,
+            )
+        except LLMProviderError as exc:
+            error_category = getattr(exc, "error_category", "llm_provider_error")
+            retry_count = getattr(exc, "retry_count", 0)
+            usage_tracker.record_usage(
+                workflow_id=state["workflow_id"],
+                business_id=state["business_id"],
+                provider="gemini",
+                model=settings.gemini_model,
+                usage=TokenUsage(),
+                agent_name="evidence_agent",
+                component=error_category,
+                request_id=f"iter:{next_iter}:retries:{retry_count}",
+                status=f"FAILED:{error_category}",
+            )
+            raise
 
         usage_tracker.record_usage(
             workflow_id=state["workflow_id"],
@@ -62,6 +89,7 @@ def build_evidence_agent_graph(
             model=response.model,
             usage=response.usage,
             agent_name="evidence_agent",
+            request_id=f"iter:{next_iter}:retries:{response.retry_count}",
         )
 
         tc_dicts = [tc.model_dump() for tc in response.tool_calls]
@@ -78,6 +106,7 @@ def build_evidence_agent_graph(
             iteration=next_iter,
             tool_calls_requested=len(tc_dicts),
             total_tokens=response.usage.total_tokens,
+            retry_count=response.retry_count,
         )
 
         return {
@@ -91,6 +120,11 @@ def build_evidence_agent_graph(
         calls_executed = 0
 
         for tc in state["pending_tool_calls"]:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AgentExecutionLimitError(
+                    f"Evidence Agent exceeded execution deadline ({settings.evidence_agent_execution_timeout_seconds}s)."
+                )
             if state["tool_calls_count"] + calls_executed >= settings.evidence_agent_max_tool_calls:
                 raise AgentExecutionLimitError(
                     f"Exceeded max tool calls ({settings.evidence_agent_max_tool_calls})."
@@ -100,6 +134,7 @@ def build_evidence_agent_graph(
                 tool_name=tc["name"],
                 raw_args=tc.get("arguments", {}),
                 iteration=state["iterations"],
+                timeout_seconds=min(float(settings.evidence_agent_tool_timeout_seconds), remaining),
             )
             tool_results.append(
                 {
