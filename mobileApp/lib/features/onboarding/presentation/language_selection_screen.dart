@@ -10,6 +10,7 @@ import '../../../app/theme/theme_extensions.dart';
 import '../../../core/localization/supported_language.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
+import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
@@ -86,97 +87,103 @@ class _LanguageSelectionScreenState
                       ?.copyWith(color: colors.secondaryText),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                ...SupportedLanguage.values.map((lang) {
+                ...SupportedLanguage.values.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final lang = entry.value;
                   final isSelected = lang == selected;
                   final isPreviewing = _previewingCode == lang.code;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: Semantics(
-                      selected: isSelected,
-                      button: true,
-                      label: '${lang.nativeName} (${lang.englishName})',
-                      child: AnimatedContainer(
-                        duration: AppMotion.resolveDuration(
-                          context,
-                          AppMotion.smallTransition,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? colors.mintSurface
-                              : colors.whiteCard,
-                          borderRadius: AppRadius.cardRadius,
-                          border: Border.all(
-                            color: isSelected
-                                ? colors.forestGreen
-                                : colors.cardBorder,
-                            width: isSelected ? 2 : 1,
+                  return StaggeredSlideIn(
+                    key: ValueKey<String>('lang-${lang.code}'),
+                    index: index,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Semantics(
+                        selected: isSelected,
+                        button: true,
+                        label: '${lang.nativeName} (${lang.englishName})',
+                        child: AnimatedContainer(
+                          duration: AppMotion.resolveDuration(
+                            context,
+                            AppMotion.smallTransition,
                           ),
-                        ),
-                        child: InkWell(
-                          onTap: () => ref
-                              .read(languageProvider.notifier)
-                              .selectLanguage(lang),
-                          borderRadius: AppRadius.cardRadius,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: 14,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? colors.mintSurface
+                                : colors.whiteCard,
+                            borderRadius: AppRadius.cardRadius,
+                            border: Border.all(
+                              color: isSelected
+                                  ? colors.forestGreen
+                                  : colors.cardBorder,
+                              width: isSelected ? 2 : 1,
                             ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  isSelected
-                                      ? Icons.radio_button_checked_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                  color: isSelected
-                                      ? colors.forestGreen
-                                      : colors.secondaryText,
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Text(
-                                        lang.nativeName,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Row(
-                                        children: <Widget>[
-                                          Text(
-                                            '${lang.englishName} • ${lang.greeting}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                          if (lang.localizationStatus ==
-                                              LanguageCoverageStatus
-                                                  .coreStrings) ...<Widget>[
-                                            const SizedBox(width: 6),
-                                            const StatusChip(
-                                              label: 'Beta',
-                                              tone: StatusTone.neutral,
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
+                          ),
+                          child: InkWell(
+                            onTap: () => ref
+                                .read(languageProvider.notifier)
+                                .selectLanguage(lang),
+                            borderRadius: AppRadius.cardRadius,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  Icon(
+                                    isSelected
+                                        ? Icons.radio_button_checked_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    color: isSelected
+                                        ? colors.forestGreen
+                                        : colors.secondaryText,
                                   ),
-                                ),
-                                AccessibleIconButton(
-                                  icon: isPreviewing
-                                      ? Icons.volume_up_rounded
-                                      : Icons.volume_down_rounded,
-                                  tooltip: l10n.languagePreview,
-                                  color: colors.forestGreen,
-                                  backgroundColor: colors.whiteCard,
-                                  onPressed: () => _previewLanguage(lang),
-                                ),
-                              ],
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          lang.nativeName,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleLarge,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Row(
+                                          children: <Widget>[
+                                            Text(
+                                              '${lang.englishName} • ${lang.greeting}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                            if (lang.localizationStatus ==
+                                                LanguageCoverageStatus
+                                                    .coreStrings) ...<Widget>[
+                                              const SizedBox(width: 6),
+                                              const StatusChip(
+                                                label: 'Beta',
+                                                tone: StatusTone.neutral,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  AccessibleIconButton(
+                                    icon: isPreviewing
+                                        ? Icons.volume_up_rounded
+                                        : Icons.volume_down_rounded,
+                                    tooltip: l10n.languagePreview,
+                                    color: colors.forestGreen,
+                                    backgroundColor: colors.whiteCard,
+                                    onPressed: () => _previewLanguage(lang),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

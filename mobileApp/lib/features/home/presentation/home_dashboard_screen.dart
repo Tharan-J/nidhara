@@ -11,6 +11,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
 import '../../../shared/widgets/financial_widgets.dart';
+import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
@@ -37,6 +38,7 @@ class HomeDashboardScreen extends ConsumerWidget {
     final schemes = ref.watch(schemesProvider);
     final notifications = ref.watch(notificationsProvider);
     final unreadCount = notifications.where((n) => !n.isRead).length;
+    final visitCount = ref.watch(tabVisitProvider.select((m) => m[0] ?? 1));
 
     return NidharaScaffold(
       appBar: NidharaAppBar(
@@ -103,148 +105,164 @@ class HomeDashboardScreen extends ConsumerWidget {
             const SizedBox(height: AppSpacing.sm),
           ],
           // Personalized Greeting + Business Profile Card
-          NidharaCard(
-            gradient: AppColors.mintHeroGradient,
-            onTap: () => context.push(AppRoutes.businessProfile),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        '${l10n.greetingWelcome}, ${profile.ownerName.split(' ').first}',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        profile.businessName,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(color: colors.forestGreen),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${profile.category} • ${profile.location}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
+          StaggeredSlideIn(
+            key: ValueKey<String>('home-$visitCount-0'),
+            index: 0,
+            child: NidharaCard(
+              gradient: AppColors.mintHeroGradient,
+              onTap: () => context.push(AppRoutes.businessProfile),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '${l10n.greetingWelcome}, ${profile.ownerName.split(' ').first}',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          profile.businessName,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(color: colors.forestGreen),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${profile.category} • ${profile.location}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: colors.whiteCard,
-                    borderRadius: AppRadius.chipRadius,
-                    border: Border.all(color: colors.cardBorder),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.whiteCard,
+                      borderRadius: AppRadius.chipRadius,
+                      border: Border.all(color: colors.cardBorder),
+                    ),
+                    child: Icon(
+                      Icons.storefront_rounded,
+                      color: colors.forestGreen,
+                      size: 28,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.storefront_rounded,
-                    color: colors.forestGreen,
-                    size: 28,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
 
           // Prominent Animated Speak Now CTA
-          VoiceActionButton(
-            label: l10n.speakNow,
-            subtitle: l10n.tapToSpeak,
-            onPressed: () => context.push(AppRoutes.voiceAssistant),
+          StaggeredSlideIn(
+            key: ValueKey<String>('home-$visitCount-1'),
+            index: 1,
+            child: VoiceActionButton(
+              label: l10n.speakNow,
+              subtitle: l10n.tapToSpeak,
+              onPressed: () => context.push(AppRoutes.voiceAssistant),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
 
           // Preparation Readiness Card (computed from real stage completion rules)
-          NidharaCard(
-            onTap: () => context.push(AppRoutes.creditJourney),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    ProgressRing(
-                      progress: journey.completionRatio,
-                      centerText:
-                          '${journey.completedCount}/${journey.totalCount}',
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            l10n.homePreparationStatus,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            l10n.homePreparationSummary(
-                              journey.completedCount,
-                              journey.totalCount,
-                            ),
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          StatusChip(
-                            label: l10n.moreCreditJourney,
-                            tone: StatusTone.info,
-                            icon: Icons.timeline_rounded,
-                          ),
-                        ],
+          StaggeredSlideIn(
+            key: ValueKey<String>('home-$visitCount-2'),
+            index: 2,
+            child: NidharaCard(
+              onTap: () => context.push(AppRoutes.creditJourney),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      ProgressRing(
+                        progress: journey.completionRatio,
+                        centerText:
+                            '${journey.completedCount}/${journey.totalCount}',
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  l10n.homeReadinessDisclaimer,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              l10n.homePreparationStatus,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              l10n.homePreparationSummary(
+                                journey.completedCount,
+                                journey.totalCount,
+                              ),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            StatusChip(
+                              label: l10n.moreCreditJourney,
+                              tone: StatusTone.info,
+                              icon: Icons.timeline_rounded,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    l10n.homeReadinessDisclaimer,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
 
           // Declared vs Evidence-Supported Revenue Comparison
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final narrow = constraints.maxWidth < 340;
-              final declaredCard = FinancialAmountCard(
-                title: l10n.homeDeclaredRevenue,
-                amount: profile.declaredMonthlyRevenueInr,
-                subtitle: 'Self-declared figure',
-                tone: StatusTone.neutral,
-                onTap: () => context.push(AppRoutes.evidenceExplorer),
-              );
-              final supportedCard = FinancialAmountCard(
-                title: l10n.homeSupportedRevenue,
-                amount: evidence.supportedRevenueFloorInr,
-                subtitle: 'Verified bills & UPI',
-                tone: StatusTone.completed,
-                badgeText: 'T1–T3',
-                onTap: () => context.push(AppRoutes.evidenceExplorer),
-              );
+          StaggeredSlideIn(
+            key: ValueKey<String>('home-$visitCount-3'),
+            index: 3,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final narrow = constraints.maxWidth < 340;
+                final declaredCard = FinancialAmountCard(
+                  title: l10n.homeDeclaredRevenue,
+                  amount: profile.declaredMonthlyRevenueInr,
+                  subtitle: 'Self-declared figure',
+                  tone: StatusTone.neutral,
+                  onTap: () => context.push(AppRoutes.evidenceExplorer),
+                );
+                final supportedCard = FinancialAmountCard(
+                  title: l10n.homeSupportedRevenue,
+                  amount: evidence.supportedRevenueFloorInr,
+                  subtitle: 'Verified bills & UPI',
+                  tone: StatusTone.completed,
+                  badgeText: 'T1–T3',
+                  onTap: () => context.push(AppRoutes.evidenceExplorer),
+                );
 
-              if (narrow) {
-                return Column(
+                if (narrow) {
+                  return Column(
+                    children: <Widget>[
+                      declaredCard,
+                      const SizedBox(height: AppSpacing.sm),
+                      supportedCard,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    declaredCard,
-                    const SizedBox(height: AppSpacing.sm),
-                    supportedCard,
+                    Expanded(child: declaredCard),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: supportedCard),
                   ],
                 );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(child: declaredCard),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(child: supportedCard),
-                ],
-              );
-            },
+              },
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
 

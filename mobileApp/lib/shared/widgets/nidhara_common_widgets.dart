@@ -4,6 +4,7 @@ import '../../app/theme/app_radius.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../app/theme/theme_extensions.dart';
 import '../../l10n/app_localizations.dart';
+import 'motion_widgets.dart';
 
 /// Shared offline banner displayed non-intrusively whenever offline mode is active.
 class OfflineBanner extends StatelessWidget {
@@ -101,13 +102,15 @@ class NidharaCard extends StatelessWidget {
       return Container(decoration: decoration, child: content);
     }
 
-    return Material(
-      color: Colors.transparent,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onTap,
+    return TactilePressScale(
+      child: Material(
+        color: Colors.transparent,
         borderRadius: radius,
-        child: Ink(decoration: decoration, child: content),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Ink(decoration: decoration, child: content),
+        ),
       ),
     );
   }

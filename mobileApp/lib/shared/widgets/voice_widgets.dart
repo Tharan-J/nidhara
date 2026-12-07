@@ -9,20 +9,25 @@ import '../../app/theme/app_radius.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../app/theme/theme_extensions.dart';
 
-/// Concentric pulsing voice ripple around the microphone button.
+/// Three-ring concentric pulsing voice ripple around the microphone button.
+///
+/// Expands from 1.0x to 2.05x over a 2400ms cycle (800ms phase shift per ring)
+/// when active, and displays a subtle static halo when idle.
 class VoiceRipple extends StatefulWidget {
   const VoiceRipple({
     super.key,
     required this.isActive,
     required this.child,
     this.color = AppColors.forestGreen,
-    this.size = 112,
+    this.size = 144,
+    this.micDiameter = 68,
   });
 
   final bool isActive;
   final Widget child;
   final Color color;
   final double size;
+  final double micDiameter;
 
   @override
   State<VoiceRipple> createState() => _VoiceRippleState();
@@ -37,7 +42,7 @@ class _VoiceRippleState extends State<VoiceRipple>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: AppMotion.voicePulse,
+      duration: const Duration(milliseconds: 2400),
     );
     if (widget.isActive) {
       _controller.repeat();
@@ -68,23 +73,37 @@ class _VoiceRippleState extends State<VoiceRipple>
       width: widget.size,
       height: widget.size,
       child: Stack(
+        clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: <Widget>[
-          if (widget.isActive && !reducedMotion)
-            RepaintBoundary(
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  return CustomPaint(
+          RepaintBoundary(
+            child: widget.isActive && !reducedMotion
+                ? AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      return CustomPaint(
+                        size: Size.square(widget.size),
+                        painter: _RipplePainter(
+                          progress: _controller.value,
+                          isActive: true,
+                          baseRadius: widget.micDiameter / 2,
+                          primaryColor: widget.color,
+                          secondaryColor: AppColors.leafGreen,
+                        ),
+                      );
+                    },
+                  )
+                : CustomPaint(
                     size: Size.square(widget.size),
                     painter: _RipplePainter(
-                      progress: _controller.value,
-                      color: widget.color,
+                      progress: 0,
+                      isActive: false,
+                      baseRadius: widget.micDiameter / 2,
+                      primaryColor: widget.color,
+                      secondaryColor: AppColors.leafGreen,
                     ),
-                  );
-                },
-              ),
-            ),
+                  ),
+          ),
           widget.child,
         ],
       ),
@@ -93,21 +112,40 @@ class _VoiceRippleState extends State<VoiceRipple>
 }
 
 class _RipplePainter extends CustomPainter {
-  _RipplePainter({required this.progress, required this.color});
+  _RipplePainter({
+    required this.progress,
+    required this.isActive,
+    required this.baseRadius,
+    required this.primaryColor,
+    required this.secondaryColor,
+  });
 
   final double progress;
-  final Color color;
+  final bool isActive;
+  final double baseRadius;
+  final Color primaryColor;
+  final Color secondaryColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final maxRadius = size.width / 2;
-    for (int i = 0; i < 2; i++) {
-      final t = (progress + i * 0.5) % 1.0;
-      final radius = maxRadius * (0.48 + 0.52 * t);
-      final opacity = (1.0 - t) * 0.28;
+
+    if (!isActive) {
+      final haloPaint = Paint()
+        ..color = primaryColor.withValues(alpha: 0.14)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(center, baseRadius * 1.18, haloPaint);
+      return;
+    }
+
+    // 3 concentric rings, phase-shifted by 800ms (1/3 of 2400ms cycle)
+    for (int i = 0; i < 3; i++) {
+      final t = (progress + (i / 3.0)) % 1.0;
+      final radius = baseRadius * (1.0 + 1.05 * t);
+      final opacity = (1.0 - t) * 0.42;
+      final ringColor = i.isEven ? primaryColor : secondaryColor;
       final paint = Paint()
-        ..color = color.withValues(alpha: opacity)
+        ..color = ringColor.withValues(alpha: opacity)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(center, radius, paint);
     }
@@ -115,17 +153,22 @@ class _RipplePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RipplePainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
+      oldDelegate.progress != progress ||
+      oldDelegate.isActive != isActive ||
+      oldDelegate.primaryColor != primaryColor;
 }
 
-/// Real-time amplitude waveform rendered inside a RepaintBoundary.
-class AudioWaveform extends StatelessWidget {
+/// Centered 31-bar vertical audio waveform rendered inside a RepaintBoundary.
+///
+/// Stationary when idle; smoothly animates individual bar heights when active
+/// using Forest Green and Leaf Green.
+class AudioWaveform extends StatefulWidget {
   const AudioWaveform({
     super.key,
     required this.amplitudes,
     this.isActive = false,
     this.color = AppColors.forestGreen,
-    this.height = 44,
+    this.height = 48,
   });
 
   final List<double> amplitudes;
@@ -134,16 +177,63 @@ class AudioWaveform extends StatelessWidget {
   final double height;
 
   @override
+  State<AudioWaveform> createState() => _AudioWaveformState();
+}
+
+class _AudioWaveformState extends State<AudioWaveform>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    if (widget.isActive) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AudioWaveform oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.isActive && _controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: SizedBox(
-        height: height,
-        width: double.infinity,
-        child: CustomPaint(
-          painter: _WaveformPainter(
-            amplitudes: amplitudes,
-            isActive: isActive,
-            color: color,
+    final reducedMotion = AppMotion.isReducedMotion(context);
+    return Center(
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: 240,
+          height: widget.height,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              return CustomPaint(
+                painter: _WaveformPainter(
+                  amplitudes: widget.amplitudes,
+                  isActive: widget.isActive && !reducedMotion,
+                  phase: _controller.value * 2 * math.pi,
+                  primaryColor: widget.color,
+                  secondaryColor: AppColors.leafGreen,
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -155,39 +245,48 @@ class _WaveformPainter extends CustomPainter {
   _WaveformPainter({
     required this.amplitudes,
     required this.isActive,
-    required this.color,
+    required this.phase,
+    required this.primaryColor,
+    required this.secondaryColor,
   });
 
   final List<double> amplitudes;
   final bool isActive;
-  final Color color;
+  final double phase;
+  final Color primaryColor;
+  final Color secondaryColor;
+
+  static const int _barCount = 31;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bars = amplitudes.isEmpty
-        ? const <double>[0.2, 0.3, 0.25, 0.4, 0.3, 0.2, 0.35, 0.25]
-        : amplitudes;
-    final barCount = bars.length;
-    final totalSpacing = size.width / barCount;
-    final barWidth = math.max(3.5, totalSpacing * 0.48);
+    final totalSpacing = size.width / _barCount;
+    const barWidth = 3.5;
     final centerY = size.height / 2;
 
-    final paint = Paint()
-      ..color = isActive ? color : color.withValues(alpha: 0.32)
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.fill;
-
-    for (int i = 0; i < barCount; i++) {
-      final amp = bars[i].clamp(0.12, 1.0);
-      final barHeight = size.height * amp;
+    for (int i = 0; i < _barCount; i++) {
+      final baseAmp = amplitudes.isEmpty
+          ? 0.22
+          : amplitudes[i % amplitudes.length].clamp(0.14, 1.0);
+      final wave = isActive
+          ? (0.28 + 0.62 * (0.5 + 0.5 * math.sin(phase + i * 0.45))) * baseAmp
+          : 0.18 + (i % 3) * 0.05;
+      final barHeight = (size.height * wave.clamp(0.14, 1.0));
       final left = i * totalSpacing + (totalSpacing - barWidth) / 2;
+
+      final paint = Paint()
+        ..color = isActive
+            ? (i.isEven ? primaryColor : secondaryColor)
+            : primaryColor.withValues(alpha: 0.28)
+        ..style = PaintingStyle.fill;
+
       final rect = RRect.fromRectAndRadius(
         Rect.fromCenter(
           center: Offset(left + barWidth / 2, centerY),
           width: barWidth,
           height: barHeight,
         ),
-        const Radius.circular(4),
+        const Radius.circular(3),
       );
       canvas.drawRRect(rect, paint);
     }
@@ -197,7 +296,8 @@ class _WaveformPainter extends CustomPainter {
   bool shouldRepaint(covariant _WaveformPainter oldDelegate) =>
       oldDelegate.amplitudes != amplitudes ||
       oldDelegate.isActive != isActive ||
-      oldDelegate.color != color;
+      oldDelegate.phase != phase ||
+      oldDelegate.primaryColor != primaryColor;
 }
 
 /// Prominent, breathing Speak Now CTA card/button used on the Home Dashboard.

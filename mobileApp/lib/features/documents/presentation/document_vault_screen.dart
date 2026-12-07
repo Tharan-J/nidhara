@@ -9,6 +9,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
 import '../../../shared/widgets/financial_widgets.dart';
+import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
@@ -43,7 +44,9 @@ class DocumentVaultScreen extends ConsumerWidget {
               message: l10n.documentsEmpty,
             )
           else
-            ...docs.map((doc) {
+            ...docs.asMap().entries.map((entry) {
+              final index = entry.key;
+              final doc = entry.value;
               final (
                 String verLabel,
                 StatusTone verTone,
@@ -66,101 +69,107 @@ class DocumentVaultScreen extends ConsumerWidget {
                 ),
               };
 
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: NidharaCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Icon(
-                            doc.category == DocumentCategory.bankStatement
-                                ? Icons.account_balance_rounded
-                                : Icons.receipt_long_rounded,
-                            color: colors.forestGreen,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  doc.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${doc.category.labelForLanguage(lang.code)} • '
-                                  '${doc.uploadedAt.day}/${doc.uploadedAt.month}/${doc.uploadedAt.year}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
+              return StaggeredSlideIn(
+                key: ValueKey<String>('doc-${doc.id}'),
+                index: index,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: NidharaCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Icon(
+                              doc.category == DocumentCategory.bankStatement
+                                  ? Icons.account_balance_rounded
+                                  : Icons.receipt_long_rounded,
+                              color: colors.forestGreen,
                             ),
-                          ),
-                          if (doc.canDelete)
-                            AccessibleIconButton(
-                              icon: Icons.delete_outline_rounded,
-                              tooltip: 'Delete document',
-                              color: colors.destructiveRed,
-                              onPressed: () => ref
-                                  .read(documentVaultProvider.notifier)
-                                  .removeDocument(doc.id),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: <Widget>[
-                          StatusChip(label: verLabel, tone: verTone),
-                          EvidenceTierBadge(
-                            tier: doc.evidenceTier,
-                            languageCode: lang.code,
-                          ),
-                        ],
-                      ),
-                      if (doc.ocrFields != null) ...<Widget>[
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'Extracted: ${doc.ocrFields!.vendorOrParty} • '
-                          '${CurrencyFormatter.formatInr(doc.ocrFields!.amountInr)}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                      if (doc.missingDetails != null) ...<Widget>[
-                        const SizedBox(height: 6),
-                        Text(
-                          doc.missingDetails!,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colors.inProgressText),
-                        ),
-                      ],
-                      if (doc.processingState ==
-                              DocumentProcessingState.needsReview &&
-                          doc.ocrFields != null) ...<Widget>[
-                        const SizedBox(height: AppSpacing.sm),
-                        OutlinedButton(
-                          onPressed: () {
-                            ref
-                                .read(documentVaultProvider.notifier)
-                                .confirmOcrFields(doc.id, doc.ocrFields!);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'OCR fields confirmed. Sent for consistency check.',
-                                ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    doc.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${doc.category.labelForLanguage(lang.code)} • '
+                                    '${doc.uploadedAt.day}/${doc.uploadedAt.month}/${doc.uploadedAt.year}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                                ],
                               ),
-                            );
-                          },
-                          child: const Text('Confirm Extracted Details'),
+                            ),
+                            if (doc.canDelete)
+                              AccessibleIconButton(
+                                icon: Icons.delete_outline_rounded,
+                                tooltip: 'Delete document',
+                                color: colors.destructiveRed,
+                                onPressed: () => ref
+                                    .read(documentVaultProvider.notifier)
+                                    .removeDocument(doc.id),
+                              ),
+                          ],
                         ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: <Widget>[
+                            StatusChip(label: verLabel, tone: verTone),
+                            EvidenceTierBadge(
+                              tier: doc.evidenceTier,
+                              languageCode: lang.code,
+                            ),
+                          ],
+                        ),
+                        if (doc.ocrFields != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Extracted: ${doc.ocrFields!.vendorOrParty} • '
+                            '${CurrencyFormatter.formatInr(doc.ocrFields!.amountInr)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                        if (doc.missingDetails != null) ...<Widget>[
+                          const SizedBox(height: 6),
+                          Text(
+                            doc.missingDetails!,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.inProgressText),
+                          ),
+                        ],
+                        if (doc.processingState ==
+                                DocumentProcessingState.needsReview &&
+                            doc.ocrFields != null) ...<Widget>[
+                          const SizedBox(height: AppSpacing.sm),
+                          OutlinedButton(
+                            onPressed: () {
+                              ref
+                                  .read(documentVaultProvider.notifier)
+                                  .confirmOcrFields(doc.id, doc.ocrFields!);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'OCR fields confirmed. Sent for consistency check.',
+                                  ),
+                                ),
+                              );
+                            },
+                            child: const Text('Confirm Extracted Details'),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               );

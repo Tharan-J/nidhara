@@ -37,6 +37,21 @@ class OfflineNotifier extends Notifier<bool> {
   void setOffline(bool offline) => state = offline;
 }
 
+/// Tracks visit counts per bottom-navigation tab index so StatefulShellRoute
+/// tabs can replay entrance animations when entered without replaying on rebuilds.
+final tabVisitProvider = NotifierProvider<TabVisitNotifier, Map<int, int>>(
+  TabVisitNotifier.new,
+);
+
+class TabVisitNotifier extends Notifier<Map<int, int>> {
+  @override
+  Map<int, int> build() => const <int, int>{0: 1, 1: 0, 2: 0, 3: 0};
+
+  void recordVisit(int index) {
+    state = <int, int>{...state, index: (state[index] ?? 0) + 1};
+  }
+}
+
 /// Manages active language across the whole app and persists selection.
 final languageProvider = NotifierProvider<LanguageNotifier, SupportedLanguage>(
   LanguageNotifier.new,

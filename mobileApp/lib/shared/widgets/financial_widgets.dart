@@ -8,6 +8,7 @@ import '../../app/theme/app_spacing.dart';
 import '../../app/theme/theme_extensions.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../models/evidence_models.dart';
+import 'motion_widgets.dart';
 import 'nidhara_common_widgets.dart';
 import 'status_badges.dart';
 
