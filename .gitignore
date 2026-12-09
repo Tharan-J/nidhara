@@ -7,12 +7,38 @@ node_modules/
 /.next/
 /out/
 
-# Environment variables
+# Environment variables & secrets (keep templates)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated exports, PDFs, and evaluation results
+exports/
+backend/exports/
+backend/evaluation/results/
+*.pdf
+
+# Logs, temporary files, and local databases
+logs/
+*.log
+*.tmp
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+storage/
 
 # Debug logs
 npm-debug.log*

@@ -26,6 +26,7 @@ from app.llm.base import LLMProviderAdapter
 from app.llm.usage_tracker import LLMUsageTracker
 from app.schemas.appraisal import CaseExecutionResult
 from app.services.appraisal.assessment_engine import CaseAppraisalService
+from app.services.intake.event_handler import IntakeEventHandler
 from app.services.verification_audit import VerificationAuditService
 
 logger = get_logger(__name__)
@@ -167,6 +168,13 @@ class CaseOrchestrator:
             exec_rec.initial_dossier_id = dossier.dossier_id if dossier else None
             exec_rec.overall_status = "INITIAL_COMPLETED"
             exec_rec.completed_at = _utcnow()
+            if dossier is not None:
+                IntakeEventHandler(self.db).handle_dossier_completed(
+                    business_id=case.business_id,
+                    workflow_id=case.workflow_id,
+                    case_id=case.case_id,
+                    dossier_id=dossier.dossier_id,
+                )
             self.db.commit()
             return self._build_result(exec_rec)
         except Exception as exc:
@@ -177,6 +185,123 @@ class CaseOrchestrator:
                 er.overall_status = "FAILED"
                 er.errors_json = [str(exc)]
                 er.completed_at = _utcnow()
+            if c:
+                c.status = "FAILED"
+                c.error_message = str(exc)
+            self.db.commit()
+            raise
+
+    def resume_initial_assessment(
+        self,
+        *,
+        case: CaseAssessmentRecord,
+        execution_id: str,
+        clarification_id: str = "",
+        owner_response: str = "",
+        applicable_channels: list[str] | None = None,
+    ) -> CaseExecutionResult:
+        """Resume a paused Stage 1 CaseExecutionRecord after owner clarification."""
+        exec_rec = (
+            self.db.scalar(
+                select(CaseExecutionRecord).where(
+                    CaseExecutionRecord.execution_id == execution_id,
+                    CaseExecutionRecord.case_id == case.case_id,
+                )
+            )
+            if execution_id
+            else self.db.scalar(
+                select(CaseExecutionRecord)
+                .where(
+                    CaseExecutionRecord.case_id == case.case_id,
+                    CaseExecutionRecord.overall_status == "CLARIFICATION_REQUIRED",
+                )
+                .order_by(desc(CaseExecutionRecord.id))
+            )
+        )
+        if exec_rec is None:
+            raise CaseAssessmentError(f"No paused Stage 1 CaseExecutionRecord found for case '{case.case_id}'.")
+
+        gv = exec_rec.graph_version
+        deadline = time.monotonic() + self.execution_timeout_seconds
+        exec_rec.overall_status = "RUNNING"
+        exec_rec.completed_at = None
+        case.status = "RUNNING"
+        self.db.commit()
+
+        try:
+            clar_findings = (
+                [
+                    {
+                        "finding_id": clarification_id or "clar_resp",
+                        "finding_status": "OWNER_CLARIFICATION",
+                        "reasoning_summary": owner_response,
+                    }
+                ]
+                if owner_response
+                else None
+            )
+            inv_res = self.case_runtime.investigate_and_understand(
+                case_id=case.case_id,
+                execution_id=exec_rec.execution_id,
+                business_id=case.business_id,
+                workflow_id=case.workflow_id,
+                graph_version=gv,
+                loan_purpose=case.loan_purpose,
+                requested_amount=str(case.requested_amount),
+                bravest_findings=clar_findings,
+                deadline_monotonic=deadline,
+            )
+            exec_rec.business_understanding_status = "COMPLETED"
+            exec_rec.investigation_status = "COMPLETED"
+
+            def _interp(**kwargs: Any) -> dict[str, Any]:
+                return self.case_runtime.interpret_results(
+                    case_id=case.case_id,
+                    execution_id=exec_rec.execution_id,
+                    business_id=case.business_id,
+                    workflow_id=case.workflow_id,
+                    graph_version=gv,
+                    deadline_monotonic=deadline,
+                    **kwargs,
+                )
+
+            ver_rec = self.appraisal_svc.run_assessment(
+                case_id=case.case_id,
+                target_graph_version=gv,
+                assessment_stage="INITIAL",
+                applicable_channels=applicable_channels,
+                agent_understanding=inv_res["business_understanding"],
+                agent_findings=inv_res["investigation_findings"],
+                agent_interpreter=_interp,
+            )
+            dossier = self.db.scalar(
+                select(CaseDossierVersionRecord).where(
+                    CaseDossierVersionRecord.version_id == ver_rec.version_id
+                )
+            )
+            exec_rec.financial_appraisal_status = "COMPLETED"
+            exec_rec.scheme_evaluation_status = "COMPLETED"
+            exec_rec.initial_version_id = ver_rec.version_id
+            exec_rec.initial_dossier_id = dossier.dossier_id if dossier else None
+            exec_rec.overall_status = "INITIAL_COMPLETED"
+            exec_rec.completed_at = _utcnow()
+            if dossier is not None:
+                IntakeEventHandler(self.db).handle_dossier_completed(
+                    business_id=case.business_id,
+                    workflow_id=case.workflow_id,
+                    case_id=case.case_id,
+                    dossier_id=dossier.dossier_id,
+                )
+            self.db.commit()
+            return self._build_result(exec_rec)
+        except Exception as exc:
+            self.db.rollback()
+            er = self.db.scalar(select(CaseExecutionRecord).where(CaseExecutionRecord.execution_id == exec_rec.execution_id))
+            if er:
+                er.overall_status = "FAILED"
+                er.errors_json = [str(exc)]
+                er.completed_at = _utcnow()
+            c = self.db.scalar(select(CaseAssessmentRecord).where(CaseAssessmentRecord.case_id == case.case_id))
             if c:
                 c.status = "FAILED"
                 c.error_message = str(exc)
@@ -307,12 +432,10 @@ class CaseOrchestrator:
         try:
             if time.monotonic() > deadline:
                 raise AgentExecutionLimitError("Case Agent reassessment exceeded overall execution deadline.")
+            from app.services.structured_findings import finding_record_to_case_dict
+
             b_findings = [
-                {
-                    "finding_id": f.finding_id,
-                    "finding_status": f.finding_status,
-                    "reasoning_summary": f.reasoning_summary,
-                }
+                finding_record_to_case_dict(f)
                 for f in self.audit_svc.list_findings_for_verification(
                     verification_id=verification_id, business_id=case.business_id
                 )
@@ -363,6 +486,13 @@ class CaseOrchestrator:
             exec_rec.updated_dossier_id = upd_dos.dossier_id if upd_dos else None
             exec_rec.overall_status = "UPDATED_COMPLETED"
             exec_rec.completed_at = _utcnow()
+            if upd_dos is not None:
+                IntakeEventHandler(self.db).handle_dossier_completed(
+                    business_id=case.business_id,
+                    workflow_id=case.workflow_id,
+                    case_id=case.case_id,
+                    dossier_id=upd_dos.dossier_id,
+                )
             self.db.commit()
             return self._build_result(exec_rec)
         except Exception as exc:

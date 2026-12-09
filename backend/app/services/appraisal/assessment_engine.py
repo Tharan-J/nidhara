@@ -52,6 +52,16 @@ def _id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
+def _decl_val(decl: dict[str, Any], *keys: str) -> Any:
+    for k in keys:
+        if k in decl:
+            v = decl[k]
+            val = v.get("value") if isinstance(v, dict) else v
+            if val not in (None, "", []):
+                return val
+    return None
+
+
 def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> BusinessUnderstandingProfile:
     """Construct a structured BusinessUnderstandingProfile with explicit per-attribute provenance."""
     bnode = dataset.business_node or {}
@@ -100,8 +110,12 @@ def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> B
         business_id=dataset.business_id,
         graph_version=dataset.graph_version,
         business_name=ProfileAttribute(
-            value=bprops.get("trade_name") or bprops.get("legal_name"),
-            provenance=b_prov if (bprops.get("trade_name") or bprops.get("legal_name")) else AttributeProvenance.UNKNOWN,
+            value=bprops.get("trade_name") or bprops.get("legal_name") or _decl_val(decl, "business_identity.trade_name", "business_identity.legal_name"),
+            provenance=(
+                b_prov
+                if (bprops.get("trade_name") or bprops.get("legal_name"))
+                else (AttributeProvenance.OWNER_DECLARED if _decl_val(decl, "business_identity.trade_name", "business_identity.legal_name") else AttributeProvenance.UNKNOWN)
+            ),
             source_refs=b_src,
         ),
         business_type=ProfileAttribute(
@@ -112,9 +126,22 @@ def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> B
         proprietor_details=ProfileAttribute(
             value=(
                 bprops.get("owner_name")
+                or (
+                    decl.get("owner_identity.full_name", {}).get("value")
+                    if isinstance(decl.get("owner_identity.full_name"), dict)
+                    else decl.get("owner_identity.full_name")
+                )
                 or [
                     {
-                        "name": (p.get("properties") or {}).get("name"),
+                        "name": (
+                            (p.get("properties") or {}).get("name")
+                            or (p.get("properties") or {}).get("full_name")
+                            or (
+                                decl.get("owner_identity.full_name", {}).get("value")
+                                if isinstance(decl.get("owner_identity.full_name"), dict)
+                                else decl.get("owner_identity.full_name")
+                            )
+                        ),
                         "role": (p.get("properties") or {}).get("role") or "owner",
                     }
                     for p in owner_persons
@@ -123,7 +150,7 @@ def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> B
             ),
             provenance=(
                 b_prov
-                if bprops.get("owner_name")
+                if (bprops.get("owner_name") or decl.get("owner_identity.full_name"))
                 else (AttributeProvenance.OWNER_DECLARED if owner_persons else AttributeProvenance.UNKNOWN)
             ),
             source_refs=list(dict.fromkeys(b_src + [str(p.get("node_id")) for p in owner_persons if p.get("node_id")])),
@@ -135,12 +162,42 @@ def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> B
                 )
                 + ") are excluded from proprietorship."
                 if related_persons
-                else ("" if (bprops.get("owner_name") or owner_persons) else "Ownership not established in profile.")
+                else ("" if (bprops.get("owner_name") or decl.get("owner_identity.full_name") or owner_persons) else "Ownership not established in profile.")
             ),
         ),
         location=ProfileAttribute(
-            value=bprops.get("location"),
-            provenance=b_prov if bprops.get("location") else AttributeProvenance.UNKNOWN,
+            value=(
+                bprops.get("location")
+                or bprops.get("address")
+                or bprops.get("city")
+                or _decl_val(
+                    decl,
+                    "business_location.address",
+                    "business_location.city",
+                    "business_location.city_town",
+                    "business_location.town",
+                    "business_location.district",
+                    "business_location.state",
+                )
+            ),
+            provenance=(
+                b_prov
+                if (
+                    bprops.get("location")
+                    or bprops.get("address")
+                    or bprops.get("city")
+                    or _decl_val(
+                        decl,
+                        "business_location.address",
+                        "business_location.city",
+                        "business_location.city_town",
+                        "business_location.town",
+                        "business_location.district",
+                        "business_location.state",
+                    )
+                )
+                else AttributeProvenance.UNKNOWN
+            ),
             source_refs=b_src,
         ),
         commencement_date=ProfileAttribute(
@@ -173,15 +230,20 @@ def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> B
         ),
         customers_summary=ProfileAttribute(
             value={
-                "observed_customers": len(customers),
+                "observed_customers": max(len(customers), len(dataset.confirmed_customer_names)),
+                "confirmed_customer_names": sorted(dataset.confirmed_customer_names),
                 "sales_invoices_count": len(sales_invoices),
-                "unattributed_invoice_counterparty_names_count": len(unlinked_customer_names),
-                "customer_attribution_status": "CONFIRMED" if customers else "UNATTRIBUTED",
+                "unattributed_invoice_counterparty_names_count": len(unlinked_customer_names) if not dataset.confirmed_customer_names else 0,
+                "customer_attribution_status": "CONFIRMED" if (customers or dataset.confirmed_customer_names) else "UNATTRIBUTED",
             },
-            provenance=AttributeProvenance.OBSERVED if customers else AttributeProvenance.UNKNOWN,
+            provenance=(
+                AttributeProvenance.OBSERVED
+                if customers
+                else (AttributeProvenance.THIRD_PARTY_SUPPORTED if dataset.confirmed_customer_names else AttributeProvenance.UNKNOWN)
+            ),
             notes=(
                 ""
-                if customers
+                if (customers or dataset.confirmed_customer_names)
                 else (
                     f"{len(sales_invoices)} sales invoices exist with {len(unlinked_customer_names)} unlinked "
                     "counterparty name(s), but 0 confirmed customer Counterparty nodes are established in the "
@@ -190,14 +252,23 @@ def build_business_understanding_profile(dataset: FinancialEvidenceDataset) -> B
             ),
         ),
         suppliers_summary=ProfileAttribute(
-            value={"observed_suppliers": len(suppliers)},
-            provenance=AttributeProvenance.OBSERVED if suppliers else AttributeProvenance.UNKNOWN,
+            value={
+                "observed_suppliers": max(len(suppliers), len(dataset.confirmed_supplier_names)),
+                "confirmed_supplier_names": sorted(dataset.confirmed_supplier_names),
+            },
+            provenance=(
+                AttributeProvenance.OBSERVED
+                if suppliers
+                else (AttributeProvenance.THIRD_PARTY_SUPPORTED if dataset.confirmed_supplier_names else AttributeProvenance.UNKNOWN)
+            ),
             source_refs=supplier_ids,
         ),
         inventory_assets_summary=ProfileAttribute(
             value={
                 "opening_inventory": str(dataset.inventory_data.get("opening_inventory")) if dataset.inventory_data.get("opening_inventory") is not None else None,
                 "closing_inventory": str(dataset.inventory_data.get("closing_inventory")) if dataset.inventory_data.get("closing_inventory") is not None else None,
+                "declared_assets": dataset.declared_assets,
+                "supported_assets": dataset.supported_assets,
             },
             provenance=(
                 AttributeProvenance.OWNER_DECLARED
@@ -486,17 +557,11 @@ class CaseAppraisalService:
             )
             if vrun is None or vrun.business_id != case.business_id:
                 raise CaseAssessmentError(f"Verification run '{verification_id}' not found for business.")
+            from app.services.structured_findings import finding_record_to_case_dict
+
             ver_graph_version = vrun.graph_version
             bravest_findings = [
-                {
-                    "finding_id": f.finding_id,
-                    "claim_references_csv": f.claim_references_csv,
-                    "supporting_evidence_refs_csv": f.supporting_evidence_refs_csv,
-                    "finding_status": f.finding_status,
-                    "evidence_strength": f.evidence_strength,
-                    "reasoning_summary": f.reasoning_summary,
-                    "limitations": f.limitations,
-                }
+                finding_record_to_case_dict(f)
                 for f in self.audit_svc.list_findings_for_verification(
                     verification_id=verification_id, business_id=case.business_id
                 )
@@ -618,8 +683,34 @@ class CaseAppraisalService:
         all_metrics = rev_out.metrics + cf_out.metrics + debt_out.metrics + cont_metrics
         all_assumptions = rev_out.assumptions + cf_out.assumptions + debt_out.assumptions
 
+        # Cross-section consistency validation before publishing assessment & dossier
+        from app.services.appraisal.consistency_validator import validate_case_consistency
+
+        consistency_issues = validate_case_consistency(
+            dataset=dataset,
+            revenue_out=rev_out,
+            metrics=all_metrics,
+            domain_coverages=domain_coverages,
+            target_graph_version=target_graph_version,
+            expected_verification_id=verification_id,
+        )
+
         # Build structured, auditable findings
         findings: list[CaseFinding] = []
+        for ci in consistency_issues:
+            findings.append(
+                CaseFinding(
+                    finding_id=_id("cf_cons"),
+                    category="CONSISTENCY_CHECK",
+                    severity="WARNING" if ci.severity == "WARNING" else "CRITICAL",
+                    description=f"[{ci.severity}/{ci.code}] {ci.message}",
+                    evidence_refs=[],
+                    graph_version=target_graph_version,
+                    assessment_status="INVESTIGATED",
+                    explanation=ci.message,
+                    recommended_next_action="Resolve material consistency gap before final dossier release." if ci.severity == "ERROR" else "",
+                )
+            )
         for af in (agent_findings or []):
             findings.append(
                 CaseFinding(

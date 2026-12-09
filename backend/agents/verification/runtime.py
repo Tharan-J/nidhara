@@ -93,11 +93,12 @@ class VerificationAgentRuntime:
         self.db.commit()
 
         intake = self._load_intake(workflow_id)
-        active_llm = llm or GeminiProviderAdapter()
+        active_llm = llm or GeminiProviderAdapter(workload="verification")
         registry = build_verification_tool_registry()
         graph_reader = ReadOnlyEvidenceGraphReader(self.neo4j_client)
         orchestrator = VerificationOrchestratorService(self.db)
 
+        settings = get_settings()
         compiled = build_verification_coordinator_graph(
             llm=active_llm,
             registry=registry,
@@ -143,17 +144,19 @@ class VerificationAgentRuntime:
             "pending_tool_calls": [],
         }
 
-        settings = get_settings()
         try:
             final_state = compiled.invoke(
                 initial_state,
                 config={"recursion_limit": settings.verification_agent_max_iterations * 3 + 10},
             )
-            run.status = final_state["status"]
+            run.status = self._effective_run_status(
+                verification_id=verification_id,
+                candidate_status=final_state["status"],
+            )
             run.graph_version = final_state["graph_version"]
             run.iterations = final_state["iterations"]
             run.tool_calls_count = final_state["tool_calls_count"]
-            run.pending_clarification_id = final_state.get("pending_clarification_id")
+            run.pending_clarification_id = final_state.get("pending_clarification_id") or self._next_pending_clarification_id(verification_id)
             run.pending_evidence_message_id = final_state.get("pending_evidence_message_id")
             run.error_message = None
             self.db.commit()
@@ -208,7 +211,7 @@ class VerificationAgentRuntime:
                 f"Clarification '{clarification_id}' does not belong to verification '{verification_id}'."
             )
 
-        if run.status == "FAILED":
+        if run.status in {"FAILED", "COMPLETED"}:
             persisted_resp = self.db.scalar(
                 select(OwnerResponseRecord).where(
                     OwnerResponseRecord.clarification_id == clarification_id
@@ -222,10 +225,10 @@ class VerificationAgentRuntime:
                 )
             ):
                 raise OrchestratorHandoffError(
-                    f"Verification '{verification_id}' is in status 'FAILED' and cannot resume "
+                    f"Verification '{verification_id}' is in status '{run.status}' and cannot resume "
                     f"clarification '{clarification_id}' without a persisted owner response."
                 )
-        elif run.status != "AWAITING_CLARIFICATION":
+        elif run.status not in {"AWAITING_CLARIFICATION", "COMPLETED_QUALIFIED"}:
             raise OrchestratorHandoffError(
                 f"Verification '{verification_id}' is in status '{run.status}', not AWAITING_CLARIFICATION."
             )
@@ -345,9 +348,100 @@ class VerificationAgentRuntime:
                     graph_version=active_gv,
                 )
 
-        # 4. Reconstruct VerificationWorkflowState and resume coordinator at dispatch_threads
+        return self._invoke_thread_resumption(
+            run=run,
+            active_gv=active_gv,
+            affected_tasks=affected_tasks,
+            orchestrator=orchestrator,
+            llm=llm,
+            evidence_llm=evidence_llm,
+            session_factory=session_factory,
+            resumed_clarification_context={
+                "clarification_id": clarification_id,
+                "disposition": disposition.value,
+                "owner_response": owner_response,
+            },
+            failure_context={"clarification_id": clarification_id},
+            deadline_monotonic=deadline_monotonic,
+        )
+
+    def resume_threads_for_graph_update(
+        self,
+        *,
+        verification_id: str,
+        graph_version: str | None = None,
+        thread_ids: list[str] | None = None,
+        llm: LLMProviderAdapter | None = None,
+        evidence_llm: LLMProviderAdapter | None = None,
+        session_factory: Callable[[], Session] | None = None,
+    ) -> VerificationRunRecord:
+        """Rerun verification threads marked NEEDS_RERUN (or specified) against a newer graph version."""
+        run = self.db.scalar(
+            select(VerificationRunRecord).where(
+                VerificationRunRecord.verification_id == verification_id
+            )
+        )
+        if run is None:
+            raise VerificationWorkflowError(f"Verification run '{verification_id}' not found.")
+
+        active_gv = graph_version or run.graph_version
+        all_tasks = self.db.scalars(
+            select(InvestigationTaskRecord)
+            .where(InvestigationTaskRecord.verification_id == verification_id)
+            .order_by(InvestigationTaskRecord.id)
+        ).all()
+
+        requested_threads = {str(t).strip() for t in (thread_ids or []) if str(t).strip()}
+        affected_tasks = [
+            t
+            for t in all_tasks
+            if (requested_threads and t.thread_id in requested_threads)
+            or (not requested_threads and t.status == "NEEDS_RERUN")
+        ]
+        if not affected_tasks:
+            run.graph_version = active_gv
+            run.error_message = None
+            self.db.commit()
+            return run
+
+        for t in affected_tasks:
+            t.status = "PENDING"
+            t.error_message = None
+        run.status = "INVESTIGATING"
+        run.graph_version = active_gv
+        self.db.commit()
+
+        orchestrator = VerificationOrchestratorService(self.db)
+        return self._invoke_thread_resumption(
+            run=run,
+            active_gv=active_gv,
+            affected_tasks=affected_tasks,
+            orchestrator=orchestrator,
+            llm=llm,
+            evidence_llm=evidence_llm,
+            session_factory=session_factory,
+            resumed_clarification_context=None,
+            failure_context={"graph_version": active_gv, "thread_ids": [t.thread_id for t in affected_tasks]},
+        )
+
+    def _invoke_thread_resumption(
+        self,
+        *,
+        run: VerificationRunRecord,
+        active_gv: str,
+        affected_tasks: list[InvestigationTaskRecord],
+        orchestrator: VerificationOrchestratorService,
+        llm: LLMProviderAdapter | None,
+        evidence_llm: LLMProviderAdapter | None,
+        session_factory: Callable[[], Session] | None,
+        resumed_clarification_context: dict[str, Any] | None,
+        failure_context: dict[str, Any],
+        deadline_monotonic: float | None = None,
+    ) -> VerificationRunRecord:
+        verification_id = run.verification_id
+        # Reconstruct VerificationWorkflowState and resume coordinator at dispatch_threads
         intake = self._load_intake(run.workflow_id)
-        active_llm = llm or GeminiProviderAdapter()
+        active_llm = llm or GeminiProviderAdapter(workload="verification")
         registry = build_verification_tool_registry()
         graph_reader = ReadOnlyEvidenceGraphReader(self.neo4j_client)
         settings = get_settings()
@@ -472,11 +566,7 @@ class VerificationAgentRuntime:
             "pending_clarification_id": remaining_pending[0] if remaining_pending else None,
             "pending_clarification_ids": remaining_pending,
             "pending_evidence_message_id": run.pending_evidence_message_id,
-            "resumed_clarification_context": {
-                "clarification_id": clarification_id,
-                "disposition": disposition.value,
-                "owner_response": owner_response,
-            },
+            "resumed_clarification_context": resumed_clarification_context,
             "cross_exam_rounds": 0,
             "threads_to_recheck": threads_to_recheck,
             "dispatched_task_ids": dispatched_task_ids,
@@ -496,11 +586,14 @@ class VerificationAgentRuntime:
                 resume_state,
                 config={"recursion_limit": settings.verification_agent_max_iterations * 3 + 10},
             )
-            run.status = final_state["status"]
+            run.status = self._effective_run_status(
+                verification_id=verification_id,
+                candidate_status=final_state["status"],
+            )
             run.graph_version = final_state["graph_version"]
             run.iterations = final_state["iterations"]
             run.tool_calls_count = final_state["tool_calls_count"]
-            run.pending_clarification_id = final_state.get("pending_clarification_id")
+            run.pending_clarification_id = final_state.get("pending_clarification_id") or self._next_pending_clarification_id(verification_id)
             run.pending_evidence_message_id = final_state.get("pending_evidence_message_id")
             run.error_message = None
             self.db.commit()
@@ -509,7 +602,7 @@ class VerificationAgentRuntime:
             logger.error(
                 "verification_agent_resume_failed",
                 verification_id=verification_id,
-                clarification_id=clarification_id,
+                **failure_context,
                 error=str(exc),
             )
             self.db.rollback()
@@ -517,6 +610,61 @@ class VerificationAgentRuntime:
             run.error_message = str(exc)
             self.db.commit()
             raise
+
+    def _next_pending_clarification_id(self, verification_id: str) -> str | None:
+        return self.db.scalar(
+            select(ClarificationRequestRecord.clarification_id)
+            .where(
+                ClarificationRequestRecord.verification_id == verification_id,
+                ClarificationRequestRecord.status == ClarificationStatus.PENDING.value,
+            )
+            .order_by(ClarificationRequestRecord.id)
+            .limit(1)
+        )
+
+    def _effective_run_status(self, *, verification_id: str, candidate_status: str) -> str:
+        if candidate_status in {"COMPLETED", "COMPLETED_QUALIFIED"}:
+            rework_thread = self.db.scalar(
+                select(InvestigationTaskRecord.task_id)
+                .where(
+                    InvestigationTaskRecord.verification_id == verification_id,
+                    InvestigationTaskRecord.status == "AWAITING_EVIDENCE_REWORK",
+                )
+                .limit(1)
+            )
+            if rework_thread is not None:
+                return "AWAITING_CLARIFICATION"
+
+            open_clar_thread = self.db.scalar(
+                select(InvestigationTaskRecord.task_id)
+                .where(
+                    InvestigationTaskRecord.verification_id == verification_id,
+                    InvestigationTaskRecord.status == "AWAITING_CLARIFICATION",
+                )
+                .limit(1)
+            )
+            has_pending_clar = open_clar_thread is not None or self._next_pending_clarification_id(verification_id) is not None
+            if has_pending_clar:
+                if candidate_status == "COMPLETED_QUALIFIED":
+                    run = self.db.scalar(
+                        select(VerificationRunRecord).where(
+                            VerificationRunRecord.verification_id == verification_id
+                        )
+                    )
+                    if run is not None:
+                        from agents.verification.invalidation import can_release_qualified_snapshot
+
+                        if can_release_qualified_snapshot(
+                            db=self.db,
+                            verification_id=verification_id,
+                            workflow_id=run.workflow_id,
+                            business_id=run.business_id,
+                            graph_version=run.graph_version,
+                            graph_reader=ReadOnlyEvidenceGraphReader(self.neo4j_client),
+                        ):
+                            return "COMPLETED_QUALIFIED"
+                return "AWAITING_CLARIFICATION"
+        return candidate_status
 
     def record_owner_interpretation_approval(
         self,

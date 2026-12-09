@@ -20,9 +20,13 @@ _NON_OPERATING_KEYWORDS = (
     "capital infusion",
     "owner contribution",
     "self transfer",
+    "own account",
+    "owner transfer",
     "internal transfer",
     "contra",
     "subsidy",
+    "refund",
+    "reversal",
 )
 
 
@@ -89,6 +93,18 @@ def analyze_revenue(
             if rel.get("source_node_type") == "Transaction" and rel.get("target_node_type") == "Invoice":
                 settled_tx_ids.add(str(rel["source_node_id"]))
                 settled_inv_ids.add(str(rel["target_node_id"]))
+
+    for s in dataset.reconciled_settlements:
+        if s.get("source") in {"UPSTREAM_ALLOCATION", "GRAPH_EDGE"}:
+            continue
+        tx_id = str(s.get("transaction_id") or "")
+        inv_id = str(s.get("invoice_id") or "")
+        if tx_id and inv_id:
+            settled_tx_ids.add(tx_id)
+            settled_inv_ids.add(inv_id)
+            amt = Decimal(str(s.get("payment_amount") or "0"))
+            tx_to_inv_alloc[tx_id] += amt
+            inv_to_tx_alloc[inv_id] += amt
 
     # Track Orders & Receipts relationships
     order_settled_tx_ids: set[str] = {
@@ -169,13 +185,21 @@ def analyze_revenue(
         and rel.get("target_node_type") == "Transaction"
     }
 
-    # Accrual: count operating sales invoices once (exclude debit-side supplier purchase bills)
+    # Accrual: count operating sales invoices once (exclude debit-side supplier purchase bills,
+    # CapEx/machinery invoices reclassified by Bravest or properties, and unknown-direction invoices)
     sales_invoices_total = Decimal("0.00")
     excluded_purchase_bills_total = Decimal("0.00")
+    excluded_unknown_invoices_total = Decimal("0.00")
     for inv in dataset.invoices:
         if inv.amount is None or inv.verification_state == "CONTRADICTED":
             continue
-        if inv.direction == "debit":
+        inv_role = str(inv.properties.get("invoice_role") or inv.properties.get("classification") or "").strip().upper()
+        is_capex_or_purchase = (
+            inv.direction == "debit"
+            or inv.node_id in dataset.capex_or_purchase_node_ids
+            or inv_role in {"PURCHASE", "CAPEX", "CAPITAL_EXPENDITURE", "EXPENSE"}
+        )
+        if is_capex_or_purchase:
             excluded_purchase_bills_total += inv.amount
             excl_ref = MetricEvidenceRef(
                 neo4j_node_id=inv.node_id,
@@ -183,10 +207,41 @@ def analyze_revenue(
                 evidence_classification=inv.evidence_classification,
                 uncertainty_status=inv.uncertainty_status,
                 verification_state=inv.verification_state,
-                role_in_metric="EXCLUDED_PURCHASE_BILL",
+                role_in_metric="EXCLUDED_PURCHASE_OR_CAPEX_BILL",
             )
             evidence_refs.append(excl_ref)
             accrual_refs.append(excl_ref)
+            assumptions.append(
+                CalculationAssumption(
+                    metric_code="ACCRUAL_OPERATING_REVENUE",
+                    assumption_key=f"excluded_purchase_or_capex_{inv.node_id}",
+                    assumption_value=str(inv.amount),
+                    rationale=f"Invoice {inv.node_id} excluded from operating revenue (classified as purchase bill / capital expenditure).",
+                    is_limitation=False,
+                )
+            )
+            continue
+        if inv.direction != "credit":
+            excluded_unknown_invoices_total += inv.amount
+            unk_ref = MetricEvidenceRef(
+                neo4j_node_id=inv.node_id,
+                source_document_id=inv.document_id,
+                evidence_classification=inv.evidence_classification,
+                uncertainty_status=inv.uncertainty_status,
+                verification_state=inv.verification_state,
+                role_in_metric="EXCLUDED_UNKNOWN_DIRECTION_INVOICE",
+            )
+            evidence_refs.append(unk_ref)
+            accrual_refs.append(unk_ref)
+            assumptions.append(
+                CalculationAssumption(
+                    metric_code="ACCRUAL_OPERATING_REVENUE",
+                    assumption_key=f"excluded_unknown_direction_{inv.node_id}",
+                    assumption_value=str(inv.amount),
+                    rationale=f"Invoice {inv.node_id} has direction='{inv.direction}' and cannot be counted as sales revenue without explicit sales confirmation.",
+                    is_limitation=True,
+                )
+            )
             continue
         accrual_total += inv.amount
         sales_invoices_total += inv.amount
@@ -275,6 +330,15 @@ def analyze_revenue(
             evidence_refs.append(rcpt_ref)
             accrual_refs.append(rcpt_ref)
 
+    credit_buckets: dict[str, dict[str, Any]] = {
+        "customer_receipts": {"count": 0, "amount": Decimal("0.00"), "evidence_tier": "T3/T4"},
+        "owner_transfers": {"count": 0, "amount": Decimal("0.00"), "evidence_tier": "T3"},
+        "loans": {"count": 0, "amount": Decimal("0.00"), "evidence_tier": "T3"},
+        "refunds": {"count": 0, "amount": Decimal("0.00"), "evidence_tier": "T3"},
+        "other_identifiable_credits": {"count": 0, "amount": Decimal("0.00"), "evidence_tier": "T3"},
+        "unresolved_credits": {"count": 0, "amount": Decimal("0.00"), "evidence_tier": "UNVERIFIED"},
+    }
+
     for tx in dataset.transactions:
         if tx.amount is None or tx.verification_state == "CONTRADICTED":
             continue
@@ -299,7 +363,20 @@ def analyze_revenue(
         if tx.direction != "credit":
             continue
 
+        desc_lower = tx.description.lower()
+        cp_lower = (tx.counterparty_name or "").strip().lower()
+
         if _is_non_operating_credit(tx):
+            if any(k in desc_lower for k in ("own account", "self transfer", "owner", "capital")):
+                bucket_key = "owner_transfers"
+            elif any(k in desc_lower for k in ("loan", "disbursement", "nbfc", "mudra")):
+                bucket_key = "loans"
+            elif any(k in desc_lower for k in ("refund", "reversal", "cashback")):
+                bucket_key = "refunds"
+            else:
+                bucket_key = "other_identifiable_credits"
+            credit_buckets[bucket_key]["count"] += 1
+            credit_buckets[bucket_key]["amount"] += tx.amount
             evidence_refs.append(
                 MetricEvidenceRef(
                     neo4j_node_id=tx.node_id,
@@ -316,8 +393,15 @@ def analyze_revenue(
         has_order_advance = (tx.node_id in order_settled_tx_ids) and not has_invoice_link
         if has_order_advance:
             customer_advances_total += tx.amount
+        is_confirmed_bravest_customer = bool(
+            cp_lower and any(c in cp_lower or cp_lower in c for c in dataset.confirmed_customer_names)
+        )
+        is_explicit_unresolved_cp = bool(
+            cp_lower and any(u in cp_lower or cp_lower in u for u in dataset.unresolved_counterparty_names)
+        )
         has_customer_or_pos = bool(
-            tx.counterparty_id
+            (tx.counterparty_id and not is_explicit_unresolved_cp)
+            or is_confirmed_bravest_customer
             or has_order_advance
             or str(tx.properties.get("revenue_classification") or "").upper() == "OPERATING_REVENUE"
             or str(tx.properties.get("payment_method") or "").lower() in {"pos", "cash_register"}
@@ -326,6 +410,8 @@ def analyze_revenue(
         # Bank credit without invoice/order/customer evidence is NOT automatically classified as revenue
         if not has_invoice_link and not has_customer_or_pos:
             unclassified_credits += tx.amount
+            credit_buckets["unresolved_credits"]["count"] += 1
+            credit_buckets["unresolved_credits"]["amount"] += tx.amount
             uncl_ref = MetricEvidenceRef(
                 neo4j_node_id=tx.node_id,
                 source_document_id=tx.document_id,
@@ -337,6 +423,9 @@ def analyze_revenue(
             evidence_refs.append(uncl_ref)
             unclassified_refs.append(uncl_ref)
             continue
+
+        credit_buckets["customer_receipts"]["count"] += 1
+        credit_buckets["customer_receipts"]["amount"] += tx.amount
 
         # Operating cash inflow
         cash_total += tx.amount
@@ -354,6 +443,9 @@ def analyze_revenue(
             )
 
         pm = str(tx.properties.get("payment_method") or "").lower()
+        if not pm:
+            if any(k in desc_lower for k in ("upi/", "neft/", "imps/", "rtgs/", "pos/")):
+                pm = "digital"
         if pm in {"upi", "neft", "rtgs", "imps", "bank", "pos", "card", "digital"}:
             digital_inflows += tx.amount
         else:
@@ -364,6 +456,8 @@ def analyze_revenue(
 
         if tx.counterparty_id:
             customer_rev[tx.counterparty_id] += tx.amount
+        elif is_confirmed_bravest_customer and not is_explicit_unresolved_cp and cp_lower:
+            customer_rev[cp_lower] += tx.amount
         else:
             unattributed_rev += tx.amount
 
@@ -559,6 +653,7 @@ def analyze_revenue(
             value_json={
                 "sales_invoices_total": str(sales_invoices_total),
                 "excluded_purchase_bills_total": str(excluded_purchase_bills_total),
+                "excluded_unknown_direction_invoices_total": str(excluded_unknown_invoices_total),
                 "unlinked_cash_receipts_total": str(unlinked_cash_receipts_total),
                 "refunds_deducted": str(refunds_total),
             },
@@ -574,6 +669,12 @@ def analyze_revenue(
             metric_code="UNCLASSIFIED_CREDITS",
             metric_name="Unclassified Bank Credits",
             value_numeric=unclassified_credits,
+            value_json={
+                "credit_classification_breakdown": {
+                    k: {"count": v["count"], "amount": str(v["amount"]), "evidence_tier": v["evidence_tier"]}
+                    for k, v in credit_buckets.items()
+                }
+            },
             unit="INR",
             calculation_status=CalculationStatus.CALCULATED,
             formula_applied="sum(credit_transactions_without_operating_evidence)",

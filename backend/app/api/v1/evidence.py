@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session
 
+from app.core.auth import RequestIdentity, authorize_business_access, get_request_identity, require_internal_or_admin
+
 from app.core.exceptions import (
     AgentExecutionLimitError,
     ConfigurationError,
@@ -124,8 +126,11 @@ def submit_intake_package(
     payload: SubmitIntakeRequest,
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> EvidenceRunStatusResponse:
     """Submit a validated IntakePackage for Evidence Agent processing."""
+    require_internal_or_admin(identity, action="evidence:submit_intake_package")
+    authorize_business_access(payload.intake_package.metadata.business_id, identity)
     runtime = EvidenceAgentRuntime(db=db, neo4j_client=neo4j_client)
     try:
         run = runtime.start(payload.intake_package)
@@ -144,6 +149,7 @@ def submit_intake_package(
 def get_evidence_run_status(
     workflow_id: str,
     db: Session = Depends(get_db),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> EvidenceRunStatusResponse:
     """Retrieve Evidence Agent execution status, traces, and token usage."""
     run = db.scalar(
@@ -154,6 +160,7 @@ def get_evidence_run_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Workflow '{workflow_id}' not found.",
         )
+    authorize_business_access(run.business_id, identity)
     return _build_run_response(db, run)
 
 
@@ -167,8 +174,13 @@ def resume_with_clarification(
     payload: ResumeClarificationRequest,
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> EvidenceRunStatusResponse:
     """Resume Evidence Agent execution with an owner clarification returned via Orchestrator."""
+    require_internal_or_admin(identity, action="evidence:resume_with_clarification")
+    run_row = db.scalar(select(EvidenceRunRecord).where(EvidenceRunRecord.workflow_id == workflow_id))
+    if run_row is not None:
+        authorize_business_access(run_row.business_id, identity)
     runtime = EvidenceAgentRuntime(db=db, neo4j_client=neo4j_client)
     try:
         run = runtime.resume_with_clarification(
@@ -198,8 +210,10 @@ def get_business_evidence_graph(
     graph_version: str | None = Query(default=None),
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> GraphConstructionResponse:
     """Retrieve constructed Business Transaction Evidence Graph for a business."""
+    authorize_business_access(business_id, identity)
     version = _resolve_graph_version(db, business_id, graph_version)
     if version is None:
         return GraphConstructionResponse(business_id=business_id, graph_version=None)
@@ -222,8 +236,10 @@ def get_unresolved_relationships(
     graph_version: str | None = Query(default=None),
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> UnresolvedRelationshipsResponse:
     """Retrieve unresolved, candidate, or contradicted relationships for a business."""
+    authorize_business_access(business_id, identity)
     version = _resolve_graph_version(db, business_id, graph_version)
     if version is None:
         return UnresolvedRelationshipsResponse(business_id=business_id, graph_version=None)
@@ -245,8 +261,10 @@ def get_unresolved_relationships(
 def get_graph_versions(
     business_id: str,
     db: Session = Depends(get_db),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> GraphVersionsResponse:
     """Retrieve graph version history for a business."""
+    authorize_business_access(business_id, identity)
     rows = db.scalars(
         select(GraphVersionRecord)
         .where(GraphVersionRecord.business_id == business_id)

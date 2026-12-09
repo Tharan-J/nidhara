@@ -36,7 +36,7 @@ def get_request_identity(
             detail="Missing authenticated subject header.",
         )
 
-    is_admin = (x_nidhara_role or "").strip().lower() == "admin"
+    is_admin = (x_nidhara_role or "").strip().lower() in {"admin", "internal"}
     allowed: frozenset[str] | None = None
     if not is_admin:
         raw_ids = [b.strip() for b in (x_nidhara_business_ids or "").split(",") if b.strip()]
@@ -49,12 +49,29 @@ def get_request_identity(
     )
 
 
+ORPHANED_LEGACY_BUSINESS_ID = "__ORPHANED_LEGACY__"
+
+
 def authorize_business_access(business_id: str, identity: RequestIdentity) -> None:
     """Enforce business-level authorization for the given RequestIdentity."""
+    if business_id == ORPHANED_LEGACY_BUSINESS_ID:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Quarantined orphaned legacy workflow cannot be accessed as a business.",
+        )
     if identity.is_admin:
         return
     if identity.allowed_business_ids is None or business_id not in identity.allowed_business_ids:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Caller '{identity.subject_id}' is not authorized for business '{business_id}'.",
+        )
+
+
+def require_internal_or_admin(identity: RequestIdentity, *, action: str = "internal orchestration") -> None:
+    """Restrict specialist agent write/orchestration routes to admin or internal callers."""
+    if not identity.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Direct caller access to '{action}' is forbidden; use Intake Agent.",
         )

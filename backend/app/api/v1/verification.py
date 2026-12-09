@@ -6,6 +6,7 @@ from sqlalchemy import desc, or_, select
 from sqlalchemy.orm import Session
 
 from agents.verification.runtime import VerificationAgentRuntime
+from app.core.auth import RequestIdentity, authorize_business_access, get_request_identity, require_internal_or_admin
 from app.core.exceptions import (
     ConfigurationError,
     LLMProviderError,
@@ -110,8 +111,10 @@ def start_verification_run(
     payload: StartVerificationRequest,
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> VerificationRunResponse:
     """Start a Verification Agent verification investigation for a submitted Evidence VerificationPackage."""
+    require_internal_or_admin(identity, action="verification:start_run")
     runtime = VerificationAgentRuntime(db=db, neo4j_client=neo4j_client)
     try:
         run = runtime.start(
@@ -134,6 +137,7 @@ def start_verification_run(
 def get_verification_run(
     verification_id: str,
     db: Session = Depends(get_db),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> VerificationRunResponse:
     """Retrieve Verification Agent verification run status and structured counts."""
     run = db.scalar(
@@ -146,6 +150,7 @@ def get_verification_run(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Verification '{verification_id}' not found.",
         )
+    authorize_business_access(run.business_id, identity)
     return _build_verification_response(db, run)
 
 
@@ -159,8 +164,15 @@ def resume_verification_with_clarification(
     payload: SupplyOwnerClarificationRequest,
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> VerificationRunResponse:
     """Resume Verification Agent after Orchestrator/Intake supplies an actual owner clarification."""
+    require_internal_or_admin(identity, action="verification:resume_with_clarification")
+    run_row = db.scalar(
+        select(VerificationRunRecord).where(VerificationRunRecord.verification_id == verification_id)
+    )
+    if run_row is not None:
+        authorize_business_access(run_row.business_id, identity)
     runtime = VerificationAgentRuntime(db=db, neo4j_client=neo4j_client)
     try:
         run = runtime.resume_with_clarification(
@@ -185,8 +197,15 @@ def approve_owner_interpretation(
     payload: OwnerInterpretationApprovalRequest,
     db: Session = Depends(get_db),
     neo4j_client: Neo4jClient = Depends(get_neo4j_client),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> dict[str, Any]:
     """Record explicit business-owner approval or correction for a financial interpretation."""
+    require_internal_or_admin(identity, action="verification:approve_owner_interpretation")
+    run_row = db.scalar(
+        select(VerificationRunRecord).where(VerificationRunRecord.verification_id == verification_id)
+    )
+    if run_row is not None:
+        authorize_business_access(run_row.business_id, identity)
     runtime = VerificationAgentRuntime(db=db, neo4j_client=neo4j_client)
     try:
         approval, dossier_version = runtime.record_owner_interpretation_approval(
@@ -216,8 +235,14 @@ def approve_owner_interpretation(
 def get_verification_dossier(
     verification_id: str,
     db: Session = Depends(get_db),
+    identity: RequestIdentity = Depends(get_request_identity),
 ) -> VerifiedEvidenceDossierResponse:
     """Retrieve the latest 8-section Verified Financial Evidence Dossier."""
+    run_row = db.scalar(
+        select(VerificationRunRecord).where(VerificationRunRecord.verification_id == verification_id)
+    )
+    if run_row is not None:
+        authorize_business_access(run_row.business_id, identity)
     dossier = db.scalar(
         select(DossierVersionRecord)
         .where(DossierVersionRecord.verification_id == verification_id)

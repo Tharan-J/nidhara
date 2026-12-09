@@ -58,7 +58,8 @@ def build_case_dossier(
     if assessment_stage == "INITIAL" or not verification_id:
         bravest_section = {
             "status": "PENDING",
-            "note": "Bravest independent verification has not yet completed for this assessment.",
+            "verification_label": "PRELIMINARY — NOT INDEPENDENTLY VERIFIED",
+            "note": "PRELIMINARY — NOT INDEPENDENTLY VERIFIED: Bravest independent verification has not yet completed for this assessment.",
             "findings": [],
         }
     else:
@@ -275,6 +276,7 @@ def build_case_dossier(
         f"- **Evidence Sufficiency**: `{_fmt_metric('EVIDENCE_SUFFICIENCY').get('value')}` / 7 domains complete (document refs: `{_fmt_metric('EVIDENCE_SUFFICIENCY').get('evidence_count')}`)",
         "",
         "## 14. Bravest Verification Findings",
+        f"- **Verification Label**: `{bravest_section.get('verification_label', 'VERIFIED_OR_QUALIFIED')}`",
         f"- **Status**: `{bravest_section['status']}` (Verification ID: `{verification_id}`, Verified Graph: `{verification_graph_version}`)",
     ])
     for bf in bravest_section.get("findings", []):

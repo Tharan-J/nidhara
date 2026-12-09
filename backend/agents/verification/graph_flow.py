@@ -7,6 +7,10 @@ from langgraph.graph import END, StateGraph
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from agents.verification.invalidation import (
+    can_release_qualified_snapshot,
+    select_affected_thread_ids,
+)
 from agents.verification.prompts.system_prompt import VERIFICATION_AGENT_SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION
 from agents.verification.prompts.tool_guide import VERIFICATION_AGENT_TOOL_GUIDE, TOOL_GUIDE_VERSION
 from agents.verification.state import InvestigationThreadState, VerificationWorkflowState
@@ -867,8 +871,26 @@ def build_verification_coordinator_graph(
             )
             is not None
         )
+        has_awaiting_clar = (
+            db.scalar(
+                select(InvestigationTaskRecord.id).where(
+                    InvestigationTaskRecord.verification_id == state["verification_id"],
+                    InvestigationTaskRecord.status == "AWAITING_CLARIFICATION",
+                )
+            )
+            is not None
+            or bool(
+                get_pending_clarification_ids(
+                    db,
+                    verification_id=state["verification_id"],
+                    workflow_id=state["workflow_id"],
+                )
+            )
+        )
         if has_escalated_task or any(r.get("escalated_for_review") for r in state["thread_results"]):
             final_status = "ESCALATED"
+        elif has_awaiting_clar:
+            final_status = "COMPLETED_QUALIFIED"
 
         return {
             "dossier_id": dossier_id,
@@ -926,9 +948,45 @@ def build_verification_coordinator_graph(
                 "status": "AWAITING_EVIDENCE_RESPONSE",
             }
 
-        # Resume threads that raised challenges (or all threads if graph_version changed)
+        # Resume only threads affected by changed entities (conservative fallback when impact is unknown)
         if new_gv != state["graph_version"]:
-            recheck_threads = [p["thread_id"] for p in state["investigation_plan"]]
+            msg_to_thread = {
+                str(r["pending_evidence_message_id"]): str(r["thread_id"])
+                for r in state.get("thread_results", [])
+                if r.get("pending_evidence_message_id") and r.get("thread_id")
+            }
+            changed_ids: set[str] = set()
+            requesting_thread_ids: set[str] = set()
+            for msg in dispatched:
+                if msg.resulting_graph_version == new_gv:
+                    tid_for_msg = getattr(msg, "thread_id", None) or msg_to_thread.get(msg.message_id)
+                    if tid_for_msg:
+                        requesting_thread_ids.add(str(tid_for_msg))
+                    for tid in (getattr(msg, "target_ids_csv", "") or "").split(","):
+                        if tid.strip():
+                            changed_ids.add(tid.strip())
+                    resp_payload = getattr(msg, "response_payload_json", None)
+                    if isinstance(resp_payload, dict):
+                        for cid in (resp_payload.get("changed_record_ids") or []):
+                            if cid:
+                                changed_ids.add(str(cid))
+            recheck_threads = select_affected_thread_ids(
+                db=db,
+                verification_id=state["verification_id"],
+                workflow_id=state["workflow_id"],
+                graph_version=new_gv,
+                changed_ids=changed_ids,
+                requesting_thread_ids=requesting_thread_ids,
+            )
+            recheck_set = set(recheck_threads)
+            for t_row in db.scalars(
+                select(InvestigationTaskRecord).where(
+                    InvestigationTaskRecord.verification_id == state["verification_id"],
+                    InvestigationTaskRecord.thread_id.in_(list(recheck_set)),
+                )
+            ).all():
+                if t_row.status in {"COMPLETED", "COMPLETED_QUALIFIED", "AWAITING_EVIDENCE_REWORK"}:
+                    t_row.status = "PENDING"
         else:
             recheck_threads = [
                 r["thread_id"]
@@ -944,21 +1002,12 @@ def build_verification_coordinator_graph(
         }
 
     def route_after_threads(state: VerificationWorkflowState) -> str:
-        pending_ids = get_pending_clarification_ids(
-            db,
-            verification_id=state["verification_id"],
-            workflow_id=state["workflow_id"],
-        )
-        if pending_ids or state.get("pending_clarification_id") or state.get("pending_clarification_ids"):
-            return "pause_clarification"
         if state.get("pending_evidence_message_id"):
             if state.get("cross_exam_rounds", 0) >= 2 or neo4j_client is None:
                 return "pause_evidence_response"
             return "cross_examine_evidence"
 
-        # Check for newly created or unblocked dynamic tasks within coordinator dispatch budget.
-        # Note: state["iterations"] is the cumulative sum across independent threads, whereas
-        # per-thread limits are enforced by verification_agent_max_thread_iterations in subgraph.py.
+        # Allow any independent eligible threads to run before deciding whether to pause or synthesize.
         if (
             state.get("dynamic_dispatch_rounds", 0)
             < min(_MAX_DYNAMIC_DISPATCH_ROUNDS, settings.verification_agent_max_iterations)
@@ -967,6 +1016,23 @@ def build_verification_coordinator_graph(
             eligible, _ = _collect_eligible_tasks(state)
             if eligible:
                 return "dispatch_threads"
+
+        pending_ids = get_pending_clarification_ids(
+            db,
+            verification_id=state["verification_id"],
+            workflow_id=state["workflow_id"],
+        )
+        if pending_ids or state.get("pending_clarification_id") or state.get("pending_clarification_ids"):
+            if can_release_qualified_snapshot(
+                db=db,
+                verification_id=state["verification_id"],
+                workflow_id=state["workflow_id"],
+                business_id=state["business_id"],
+                graph_version=state["graph_version"],
+                graph_reader=graph_reader,
+            ):
+                return "resolve_conflicts"
+            return "pause_clarification"
         return "resolve_conflicts"
 
     def route_after_cross_exam(state: VerificationWorkflowState) -> str:

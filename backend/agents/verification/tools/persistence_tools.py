@@ -1,7 +1,7 @@
 """Tools 17-24: Structured Investigation Persistence & Dossier Tools for Verification Agent."""
 
 import json
-from typing import Any
+from typing import Any, Literal
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -72,6 +72,24 @@ class RecordInvestigationFindingInput(BaseModel):
     finding_status: FindingStatus
     reasoning_summary: str = Field(..., min_length=1)
     limitations: str = ""
+    reclassified_category: Literal[
+        "CAPEX",
+        "OPERATING_REVENUE",
+        "OPERATING_EXPENSE",
+        "OWNER_TRANSFER",
+        "LOAN",
+        "REFUND",
+        "EXCLUDED",
+        "UNCLASSIFIED",
+    ] | None = None
+    target_entity_classification: Literal[
+        "CUSTOMER", "SUPPLIER", "OWNER", "LENDER", "ASSET", "EXPENSE", "REVENUE"
+    ] | None = None
+    counterparty_status: Literal[
+        "CONFIRMED_CUSTOMER", "CONFIRMED_SUPPLIER", "UNRESOLVED", "DISPUTED"
+    ] | None = None
+    target_counterparty_names: list[str] = Field(default_factory=list)
+    verification_status: Literal["VERIFIED", "QUALIFIED", "UNVERIFIED", "CONTRADICTED"] | None = None
 
 
 class RecordInvestigationDecisionInput(BaseModel):
@@ -737,6 +755,13 @@ def _record_investigation_finding(
         reasoning_summary=args.reasoning_summary,
         limitations=eff_limitations,
         graph_version=args.graph_version,
+        structured_classification={
+            "reclassified_category": args.reclassified_category,
+            "target_entity_classification": args.target_entity_classification,
+            "counterparty_status": args.counterparty_status,
+            "target_counterparty_names": args.target_counterparty_names,
+            "verification_status": args.verification_status,
+        },
     )
     _supersede_pre_clarification_findings(
         ctx,

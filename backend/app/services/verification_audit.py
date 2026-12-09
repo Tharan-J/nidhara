@@ -1,6 +1,7 @@
 """Structured relational audit and verification persistence service."""
 
 from datetime import datetime, timezone
+from typing import Any
 import uuid
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -245,7 +246,10 @@ class VerificationAuditService:
         limitations: str,
         graph_version: str,
         finding_id: str | None = None,
+        structured_classification: dict[str, Any] | None = None,
     ) -> InvestigationFindingRecord:
+        from app.services.structured_findings import attach_structured_classification
+
         fid = finding_id or _new_id("find")
         task = self.db.scalar(
             select(InvestigationTaskRecord).where(InvestigationTaskRecord.task_id == task_id)
@@ -265,7 +269,9 @@ class VerificationAuditService:
             supporting_evidence_refs_csv=",".join(supporting_evidence_refs),
             evidence_strength=evidence_strength,
             validity_assessment=validity_assessment,
-            consistency_assessment=consistency_assessment,
+            consistency_assessment=attach_structured_classification(
+                consistency_assessment, structured_classification
+            ),
             integrity_assessment=integrity_assessment,
             finding_status=finding_status,
             reasoning_summary=reasoning_summary,

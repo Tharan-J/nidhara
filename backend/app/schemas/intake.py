@@ -49,6 +49,8 @@ class ExtractedDocument(BaseModel):
         default_factory=dict,
         description="Read-only page/section text excerpts keyed by page or section identifier.",
     )
+    raw_understanding_summary: dict[str, Any] = Field(default_factory=dict)
+    document_segments: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ExtractedFinancialRecord(BaseModel):
@@ -72,6 +74,11 @@ class ExtractedFinancialRecord(BaseModel):
     is_authenticated: bool = False
     source_references: list[SourceReference] = Field(default_factory=list)
     raw_fields: dict[str, Any] = Field(default_factory=dict)
+    original_text: str | None = None
+    extraction_confidence: float | None = None
+    source_page_number: int | None = None
+    source_segment_ref: str | None = None
+    unresolved_ambiguity: str | None = None
 
 
 class IntakeEntity(BaseModel):

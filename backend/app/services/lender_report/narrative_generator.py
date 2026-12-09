@@ -238,15 +238,16 @@ def _invoke_gemini_narrative(
     from google.genai import types
 
     settings = get_settings()
-    if client is None and (not settings.gemini_api_key or settings.gemini_api_key == "your-gemini-api-key"):
-        raise NarrativeGenerationError("GEMINI_API_KEY is not configured.")
+    general_key = settings.gemini_api_key_general or settings.gemini_api_key
+    if client is None and (not general_key or general_key == "your-gemini-api-key"):
+        raise NarrativeGenerationError("GEMINI_API_KEY_GENERAL / GEMINI_API_KEY is not configured.")
 
     if client is None:
         http_opts = types.HttpOptions(
             timeout=int(settings.gemini_request_timeout_seconds * 1000),
             retry_options=types.HttpRetryOptions(attempts=1),
         )
-        client = genai.Client(api_key=settings.gemini_api_key, http_options=http_opts)
+        client = genai.Client(api_key=general_key, http_options=http_opts)
 
     attempts = max(1, min(max_attempts, 3))
     last_exc: Exception | None = None
@@ -808,7 +809,8 @@ def generate_lender_narratives_with_meta(
             raw_result = llm_caller(system_prompt, context_json, pack.code)
             model_used = "custom_llm_caller"
         else:
-            if settings.gemini_api_key and settings.gemini_api_key != "your-gemini-api-key":
+            general_key = settings.gemini_api_key_general or settings.gemini_api_key
+            if general_key and general_key != "your-gemini-api-key":
                 raw_result = _invoke_gemini_narrative(system_prompt, context_json)
                 model_used = settings.gemini_model
             elif not allow_fallback:

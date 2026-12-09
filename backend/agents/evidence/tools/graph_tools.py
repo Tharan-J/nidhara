@@ -382,6 +382,41 @@ def _materialize_intake_records(
             )
             docs_materialized += 1
             counts_by_type["Document"] = counts_by_type.get("Document", 0) + 1
+            ef = doc.extracted_fields or {}
+            if str(doc.document_type or "").upper() == "BANK_STATEMENT":
+                bank_node_id = f"bank_{doc.document_id}"
+                ctx.graph_repo.create_node(
+                    business_id=ctx.business_id,
+                    graph_version=args.graph_version,
+                    node_type="BankAccount",
+                    stable_node_id=bank_node_id,
+                    properties={
+                        "bank_name": ef.get("bank_name") or "Primary Business Bank Account",
+                        "account_holder": ef.get("account_holder") or ctx.intake.business_profile.owner_name,
+                        "statement_period": ef.get("statement_period"),
+                        "opening_balance": ef.get("opening_balance"),
+                        "closing_balance": ef.get("closing_balance"),
+                        "document_id": doc.document_id,
+                    },
+                    source_references=[ref.model_dump(mode="json")],
+                    evidence_classification=decision.classification,
+                    construction_provenance="evidence_agent_materializer",
+                )
+                counts_by_type["BankAccount"] = counts_by_type.get("BankAccount", 0) + 1
+                ctx.graph_repo.create_relationship(
+                    business_id=ctx.business_id,
+                    graph_version=args.graph_version,
+                    relationship_type=RelationshipType.SUPPORTED_BY,
+                    source_node_id=bank_node_id,
+                    source_node_type=NodeType.BANK_ACCOUNT,
+                    target_node_id=doc.document_id,
+                    target_node_type=NodeType.DOCUMENT,
+                    supporting_evidence_ids=[doc.document_id],
+                    rationale=f"Bank account materialized from bank statement {doc.document_id}.",
+                    evidence_classification=decision.classification,
+                    uncertainty_status="SUPPORTED",
+                    construction_provenance="evidence_agent_materializer",
+                )
         except Exception as exc:
             errors.append({"id": doc.document_id, "error": str(exc)})
 
@@ -431,6 +466,70 @@ def _materialize_intake_records(
             )
             records_materialized += 1
             counts_by_type[mapped_type] = counts_by_type.get(mapped_type, 0) + 1
+            if mapped_type == "Invoice" and rec.direction == "debit":
+                raw_f = rec.raw_fields or {}
+                line_items = raw_f.get("line_items") or []
+                is_machinery = any(
+                    any(kw in str(li.get("description") or "").lower() for kw in ("machine", "welding", "cutting", "drill", "equipment", "lathe", "motor"))
+                    for li in line_items
+                    if isinstance(li, dict)
+                ) or any(
+                    kw in str(rec.description or "").lower()
+                    for kw in ("machine", "welding", "cutting", "drill", "equipment", "lathe", "motor")
+                )
+                if is_machinery:
+                    asset_node_id = f"asset_{rec.record_id}"
+                    ctx.graph_repo.create_node(
+                        business_id=ctx.business_id,
+                        graph_version=args.graph_version,
+                        node_type="Asset",
+                        stable_node_id=asset_node_id,
+                        properties={
+                            "asset_category": "MACHINERY",
+                            "amount": str(rec.amount),
+                            "currency": rec.currency,
+                            "supplier_name": rec.counterparty_name,
+                            "invoice_id": rec.record_id,
+                            "document_id": rec.document_id,
+                            "items": [li.get("description") for li in line_items if isinstance(li, dict) and li.get("description")],
+                            "line_items": line_items,
+                        },
+                        source_references=[r.model_dump(mode="json") for r in refs],
+                        evidence_classification=decision.classification,
+                        construction_provenance="evidence_agent_materializer",
+                    )
+                    counts_by_type["Asset"] = counts_by_type.get("Asset", 0) + 1
+                    ctx.graph_repo.create_relationship(
+                        business_id=ctx.business_id,
+                        graph_version=args.graph_version,
+                        relationship_type=RelationshipType.SUPPORTED_BY,
+                        source_node_id=asset_node_id,
+                        source_node_type=NodeType.ASSET,
+                        target_node_id=rec.record_id,
+                        target_node_type=NodeType.INVOICE,
+                        supporting_evidence_ids=[rec.document_id or rec.record_id],
+                        rationale=f"Machinery asset substantiated by purchase invoice {rec.record_id}.",
+                        evidence_classification=decision.classification,
+                        uncertainty_status="SUPPORTED",
+                        construction_provenance="evidence_agent_materializer",
+                    )
+            if mapped_type == "Transaction" and rec.document_id:
+                bank_node_id = f"bank_{rec.document_id}"
+                if f"BankAccount" in counts_by_type:
+                    ctx.graph_repo.create_relationship(
+                        business_id=ctx.business_id,
+                        graph_version=args.graph_version,
+                        relationship_type=RelationshipType.BELONGS_TO,
+                        source_node_id=rec.record_id,
+                        source_node_type=NodeType.TRANSACTION,
+                        target_node_id=bank_node_id,
+                        target_node_type=NodeType.BANK_ACCOUNT,
+                        supporting_evidence_ids=[rec.document_id],
+                        rationale=f"Bank transaction {rec.record_id} belongs to bank account {bank_node_id}.",
+                        evidence_classification=decision.classification,
+                        uncertainty_status="SUPPORTED",
+                        construction_provenance="evidence_agent_materializer",
+                    )
         except Exception as exc:
             errors.append({"id": rec.record_id, "error": str(exc)})
 

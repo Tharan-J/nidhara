@@ -93,27 +93,34 @@ class GeminiRateLimiter:
 
 
 _LIMITER_LOCK = threading.Lock()
-_SHARED_LIMITER: GeminiRateLimiter | None = None
+_SHARED_LIMITERS: dict[str, GeminiRateLimiter] = {}
 
 
-def get_shared_gemini_rate_limiter() -> GeminiRateLimiter:
-    """Return the process-wide shared GeminiRateLimiter singleton."""
-    global _SHARED_LIMITER
+def get_shared_gemini_rate_limiter(workload: str = "general") -> GeminiRateLimiter:
+    """Return the per-workload shared GeminiRateLimiter singleton."""
+    key = "verification" if workload == "verification" else "general"
     with _LIMITER_LOCK:
-        if _SHARED_LIMITER is None:
+        if key not in _SHARED_LIMITERS:
             settings = get_settings()
-            _SHARED_LIMITER = GeminiRateLimiter(
+            _SHARED_LIMITERS[key] = GeminiRateLimiter(
                 max_requests_per_minute=settings.gemini_max_requests_per_minute,
                 min_interval_seconds=settings.gemini_min_request_interval_seconds,
             )
-        return _SHARED_LIMITER
+        return _SHARED_LIMITERS[key]
 
 
-def reset_shared_gemini_rate_limiter_for_tests(limiter: GeminiRateLimiter | None = None) -> None:
-    """Reset the shared limiter singleton (for isolated unit tests only)."""
-    global _SHARED_LIMITER
+def reset_shared_gemini_rate_limiter_for_tests(
+    limiter: GeminiRateLimiter | None = None, *, workload: str | None = None
+) -> None:
+    """Reset the shared limiter singleton(s) (for isolated unit tests only)."""
     with _LIMITER_LOCK:
-        _SHARED_LIMITER = limiter
+        if limiter is None:
+            if workload is None:
+                _SHARED_LIMITERS.clear()
+            else:
+                _SHARED_LIMITERS.pop(workload, None)
+        else:
+            _SHARED_LIMITERS[workload or "general"] = limiter
 
 
 @dataclass
@@ -276,17 +283,32 @@ class GeminiProviderAdapter(LLMProviderAdapter):
     def __init__(
         self,
         *,
+        workload: str = "general",
+        api_key: str | None = None,
         rate_limiter: GeminiRateLimiter | None = None,
         client: Any | None = None,
         sleeper: Callable[[float], None] = time.sleep,
     ) -> None:
         settings = get_settings()
-        if client is None and (
-            not settings.gemini_api_key or settings.gemini_api_key == "your-gemini-api-key"
-        ):
-            raise ConfigurationError(
-                "GEMINI_API_KEY is not configured. Refusing to run without a real Gemini API key."
-            )
+        norm_workload = "verification" if workload == "verification" else "general"
+        if norm_workload == "verification":
+            resolved_key = api_key or settings.gemini_api_key_verification
+            if client is None and (
+                not resolved_key or resolved_key == "your-gemini-verification-api-key"
+            ):
+                raise ConfigurationError(
+                    "GEMINI_API_KEY_VERIFICATION is not configured. Bravest verification refuses to fall back to the general Gemini key."
+                )
+        else:
+            resolved_key = api_key or settings.gemini_api_key_general or settings.gemini_api_key
+            if client is None and (
+                not resolved_key or resolved_key == "your-gemini-api-key"
+            ):
+                raise ConfigurationError(
+                    "GEMINI_API_KEY_GENERAL / GEMINI_API_KEY is not configured. Refusing to run without a real Gemini API key."
+                )
+
+        self._workload = norm_workload
         self._model = settings.gemini_model
         self._temperature = settings.gemini_temperature
         self._max_output_tokens = settings.gemini_max_output_tokens
@@ -294,7 +316,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
         self._max_retry_delay = settings.gemini_max_retry_delay_seconds
         self._retry_jitter = settings.gemini_retry_jitter
         self._request_timeout_ms = int(settings.gemini_request_timeout_seconds * 1000)
-        self._limiter = rate_limiter or get_shared_gemini_rate_limiter()
+        self._limiter = rate_limiter or get_shared_gemini_rate_limiter(norm_workload)
         self._sleeper = sleeper
 
         if client is not None:
@@ -306,7 +328,7 @@ class GeminiProviderAdapter(LLMProviderAdapter):
                 retry_options=types.HttpRetryOptions(attempts=1),
             )
             self._client = genai.Client(
-                api_key=settings.gemini_api_key,
+                api_key=resolved_key,
                 http_options=http_opts,
             )
 
@@ -323,41 +345,69 @@ class GeminiProviderAdapter(LLMProviderAdapter):
 
     def _build_contents(self, messages: list[dict[str, Any]]) -> list[types.Content]:
         contents: list[types.Content] = []
-        for msg in messages:
+        n = len(messages)
+        for idx, msg in enumerate(messages):
             role = msg["role"]
             if role == "user":
-                contents.append(
-                    types.Content(
-                        role="user",
-                        parts=[types.Part.from_text(text=msg["content"])],
+                text = str(msg.get("content") or "").strip()
+                if not text:
+                    continue
+                # Merge consecutive plain user text turns so turn alternation stays valid
+                if (
+                    contents
+                    and contents[-1].role == "user"
+                    and all(getattr(p, "function_response", None) is None for p in (contents[-1].parts or []))
+                ):
+                    contents[-1].parts.append(types.Part.from_text(text=text))
+                else:
+                    contents.append(
+                        types.Content(
+                            role="user",
+                            parts=[types.Part.from_text(text=text)],
+                        )
                     )
-                )
             elif role == "assistant":
+                # Gemini requires a user or function_response turn before any model turn
+                if not contents or contents[-1].role != "user":
+                    continue
                 parts: list[types.Part] = []
                 if msg.get("content"):
                     parts.append(types.Part.from_text(text=msg["content"]))
-                for tc in msg.get("tool_calls", []):
-                    sig_b64 = tc.get("thought_signature")
-                    if sig_b64:
-                        parts.append(
-                            types.Part(
-                                function_call=types.FunctionCall(
+                tool_calls = msg.get("tool_calls") or []
+                has_matching_tool_response = (
+                    bool(tool_calls)
+                    and idx + 1 < n
+                    and messages[idx + 1].get("role") == "tool"
+                    and bool(messages[idx + 1].get("tool_results"))
+                )
+                if has_matching_tool_response:
+                    for tc in tool_calls:
+                        sig_b64 = tc.get("thought_signature")
+                        if sig_b64:
+                            parts.append(
+                                types.Part(
+                                    function_call=types.FunctionCall(
+                                        name=tc["name"],
+                                        args=tc.get("arguments", {}),
+                                    ),
+                                    thought_signature=base64.b64decode(sig_b64),
+                                )
+                            )
+                        else:
+                            parts.append(
+                                types.Part.from_function_call(
                                     name=tc["name"],
                                     args=tc.get("arguments", {}),
-                                ),
-                                thought_signature=base64.b64decode(sig_b64),
+                                )
                             )
-                        )
-                    else:
-                        parts.append(
-                            types.Part.from_function_call(
-                                name=tc["name"],
-                                args=tc.get("arguments", {}),
-                            )
-                        )
                 if parts:
                     contents.append(types.Content(role="model", parts=parts))
             elif role == "tool":
+                # Only emit function_response immediately after a model turn with function_call
+                if not contents or contents[-1].role != "model":
+                    continue
+                if not any(getattr(p, "function_call", None) is not None for p in (contents[-1].parts or [])):
+                    continue
                 parts = []
                 for tr in msg.get("tool_results", []):
                     parts.append(
@@ -512,6 +562,123 @@ class GeminiProviderAdapter(LLMProviderAdapter):
 
         return LLMResponse(
             text="\n".join(text_parts).strip(),
+            tool_calls=tool_calls,
+            usage=usage,
+            model=self._model,
+            provider="gemini",
+            retry_count=retries_used,
+        )
+
+    def generate_with_tools_stream(
+        self,
+        *,
+        system_instruction: str,
+        messages: list[dict[str, Any]],
+        tools: list[ToolDefinition],
+        on_text_delta: Callable[[str], None] | None = None,
+        cancel_event: threading.Event | None = None,
+    ) -> LLMResponse:
+        """Stream Gemini response deltas while preserving tool calls, pacing, and usage tracking."""
+        config_kwargs: dict[str, Any] = {
+            "system_instruction": system_instruction,
+            "temperature": self._temperature,
+            "max_output_tokens": self._max_output_tokens,
+        }
+        if tools:
+            config_kwargs["tools"] = self._build_tools(tools)
+            config_kwargs["tool_config"] = types.ToolConfig(
+                function_calling_config=types.FunctionCallingConfig(mode="AUTO")
+            )
+        config = types.GenerateContentConfig(**config_kwargs)
+        contents = self._build_contents(messages)
+
+        text_parts: list[str] = []
+        tool_calls: list[ToolCallRequest] = []
+        usage_meta = None
+        retries_used = 0
+
+        for attempt in range(self._max_retries + 1):
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            wait_s = self._limiter.acquire()
+            req_ts = datetime.now(timezone.utc).isoformat()
+            try:
+                stream = self._client.models.generate_content_stream(
+                    model=self._model,
+                    contents=contents,
+                    config=config,
+                )
+                for chunk in stream:
+                    if cancel_event is not None and cancel_event.is_set():
+                        break
+                    if getattr(chunk, "usage_metadata", None) is not None:
+                        usage_meta = chunk.usage_metadata
+                    if not chunk.candidates:
+                        continue
+                    candidate = chunk.candidates[0]
+                    if not candidate.content or not candidate.content.parts:
+                        continue
+                    for part in candidate.content.parts:
+                        if part.text:
+                            text_parts.append(part.text)
+                            if on_text_delta is not None:
+                                on_text_delta(part.text)
+                        if part.function_call:
+                            fc = part.function_call
+                            raw_sig = getattr(part, "thought_signature", None)
+                            sig_b64 = (
+                                base64.b64encode(raw_sig).decode("ascii")
+                                if isinstance(raw_sig, (bytes, bytearray))
+                                else raw_sig
+                            )
+                            tool_calls.append(
+                                ToolCallRequest(
+                                    id=f"tc_{uuid.uuid4().hex[:12]}",
+                                    name=fc.name,
+                                    arguments=dict(fc.args) if fc.args else {},
+                                    thought_signature=sig_b64,
+                                )
+                            )
+                retries_used = attempt
+                logger.info(
+                    "gemini_api_stream_request",
+                    model=self._model,
+                    request_timestamp=req_ts,
+                    retry_attempt=attempt,
+                    status_code=200,
+                    rate_limit_wait_s=round(wait_s, 3),
+                    outcome="CANCELLED" if (cancel_event and cancel_event.is_set()) else "SUCCESS",
+                )
+                break
+            except Exception as exc:
+                classified = classify_gemini_error(exc)
+                can_retry = (
+                    classified.retryable
+                    and attempt < self._max_retries
+                    and not (cancel_event and cancel_event.is_set())
+                    and (
+                        classified.google_retry_delay_s is None
+                        or classified.google_retry_delay_s <= self._max_retry_delay
+                    )
+                )
+                if not can_retry:
+                    err = LLMProviderError(
+                        f"Gemini API stream failed [{classified.error_category}, retries={attempt}]: {exc}"
+                    )
+                    err.error_category = classified.error_category  # type: ignore[attr-defined]
+                    err.retry_count = attempt  # type: ignore[attr-defined]
+                    raise err from exc
+                delay_s = self._compute_retry_delay(attempt, classified.google_retry_delay_s)
+                self._sleeper(delay_s)
+
+        usage = TokenUsage(
+            prompt_tokens=getattr(usage_meta, "prompt_token_count", 0) or 0,
+            completion_tokens=getattr(usage_meta, "candidates_token_count", 0) or 0,
+            cached_tokens=getattr(usage_meta, "cached_content_token_count", 0) or 0,
+            total_tokens=getattr(usage_meta, "total_token_count", 0) or 0,
+        )
+        return LLMResponse(
+            text="".join(text_parts).strip(),
             tool_calls=tool_calls,
             usage=usage,
             model=self._model,

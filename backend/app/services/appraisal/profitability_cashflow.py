@@ -55,10 +55,36 @@ def analyze_profitability_and_cashflow(
         if t.direction == "debit" and t.amount is not None and t.verification_state != "CONTRADICTED"
         and t.expense_category == ExpenseCategory.ESSENTIAL_MAINTENANCE
     ]
+    debt_items = [
+        t for t in dataset.transactions
+        if t.direction == "debit" and t.amount is not None and t.verification_state != "CONTRADICTED"
+        and t.expense_category == ExpenseCategory.DEBT_SERVICE_OBLIGATION
+    ]
+    chit_items = [
+        t for t in dataset.transactions
+        if t.direction == "debit" and t.amount is not None and t.verification_state != "CONTRADICTED"
+        and t.expense_category == ExpenseCategory.CHIT_SAVINGS_UNOBLIGATED
+    ]
     withdrawal_items = [
         t for t in dataset.transactions
         if t.direction == "debit" and t.amount is not None and t.verification_state != "CONTRADICTED"
         and t.expense_category == ExpenseCategory.ACTUAL_OWNER_WITHDRAWAL
+    ]
+    unclassified_debits = [
+        t for t in dataset.transactions
+        if t.direction == "debit" and t.amount is not None and t.verification_state != "CONTRADICTED"
+        and t.expense_category == ExpenseCategory.UNCLASSIFIED_OUTFLOW
+    ]
+    atm_withdrawals = [
+        t for t in unclassified_debits
+        if any(k in f"{t.description} {t.counterparty_name or ''}".lower() for k in ("atm cash", "atm wdl", "cash wdl", "cash withdrawal", "atm/"))
+    ]
+    atm_node_ids = {t.node_id for t in atm_withdrawals}
+    other_unclassified_debits = [t for t in unclassified_debits if t.node_id not in atm_node_ids]
+    capex_debits = [
+        t for t in dataset.transactions
+        if t.direction == "debit" and t.amount is not None and t.verification_state != "CONTRADICTED"
+        and t.expense_category == ExpenseCategory.EXPANSION_CAPEX
     ]
     accrual_purchase_invoices = [
         i for i in dataset.invoices
@@ -118,10 +144,38 @@ def analyze_profitability_and_cashflow(
     has_cash_opex = len(cash_opex_items) > 0
     cash_cogs_total = sum((t.amount for t in cash_cogs_items if t.amount is not None), Decimal("0.00"))
     cash_opex_total = sum((t.amount for t in cash_opex_items if t.amount is not None), Decimal("0.00"))
+    tax_outflows_total = sum((t.amount for t in tax_items if t.amount is not None), Decimal("0.00"))
+    maint_outflows_total = sum((t.amount for t in maint_items if t.amount is not None), Decimal("0.00"))
+    debt_outflows_total = sum((t.amount for t in debt_items if t.amount is not None), Decimal("0.00"))
+    chit_outflows_total = sum((t.amount for t in chit_items if t.amount is not None), Decimal("0.00"))
+    owner_withdrawals_total = sum((t.amount for t in withdrawal_items if t.amount is not None), Decimal("0.00"))
+    atm_withdrawals_total = sum((t.amount for t in atm_withdrawals if t.amount is not None), Decimal("0.00"))
+    other_unclassified = sum((t.amount for t in other_unclassified_debits if t.amount is not None), Decimal("0.00"))
+    capex_debits_total = sum((t.amount for t in capex_debits if t.amount is not None), Decimal("0.00"))
+    total_debits_reconciled = (
+        cash_cogs_total
+        + cash_opex_total
+        + capex_debits_total
+        + tax_outflows_total
+        + maint_outflows_total
+        + debt_outflows_total
+        + chit_outflows_total
+        + owner_withdrawals_total
+        + atm_withdrawals_total
+        + other_unclassified
+    )
 
     ocs_total: Decimal | None = None
     monthly_ocs: Decimal | None = None
     ocs_limitations: list[str] = []
+    if atm_withdrawals_total > Decimal("0.00"):
+        ocs_limitations.append(
+            f"ATM/cash withdrawals totaling {atm_withdrawals_total} INR are excluded from operating expenses until business purpose is verified."
+        )
+    if other_unclassified > Decimal("0.00"):
+        ocs_limitations.append(
+            f"Unclassified bank debits totaling {other_unclassified} INR remain excluded from operating expenses."
+        )
 
     if revenue_out.covered_months_count == 0 or revenue_out.cash_operating_inflows_total == Decimal("0.00"):
         ocs_status = CalculationStatus.NOT_ASSESSABLE
@@ -303,6 +357,18 @@ def analyze_profitability_and_cashflow(
             value_json={
                 "cash_cogs": str(cash_cogs_total),
                 "cash_general_opex": str(cash_opex_total),
+                "capex_outflows": str(capex_debits_total),
+                "classified_direct_costs": str(cash_cogs_total),
+                "classified_operating_expenses": str(cash_opex_total),
+                "classified_capex": str(capex_debits_total),
+                "tax_outflows": str(tax_outflows_total),
+                "essential_maintenance": str(maint_outflows_total),
+                "debt_service_outflows": str(debt_outflows_total),
+                "chit_savings_outflows": str(chit_outflows_total),
+                "owner_withdrawals": str(owner_withdrawals_total),
+                "atm_withdrawals_excluded": str(atm_withdrawals_total),
+                "other_unclassified_debits_excluded": str(other_unclassified),
+                "total_debits_reconciled": str(total_debits_reconciled),
                 "monthly_average": str(monthly_ocs) if monthly_ocs is not None else None,
             },
             unit="INR",

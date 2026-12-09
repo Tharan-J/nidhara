@@ -59,3 +59,19 @@ class CaseAssessmentError(NidharaError):
 
 class CaseVersionImmutableError(CaseAssessmentError):
     """Raised when attempting to modify or delete a locked case assessment version."""
+
+
+class IntakeAgentError(NidharaError):
+    """Raised when an Intake Agent session or workflow operation fails."""
+
+
+class VoiceProviderError(NidharaError):
+    """Raised when an STT or TTS provider call fails."""
+
+
+class DocumentExtractionError(NidharaError):
+    """Raised when document OCR or structured extraction fails."""
+
+
+class DocumentStorageError(NidharaError):
+    """Raised when document validation or storage operations fail."""

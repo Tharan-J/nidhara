@@ -14,6 +14,7 @@ from app.db.models import CaseAssessmentJobRecord, CaseAssessmentRecord
 from app.db.session import SessionLocal
 from app.graph.client import Neo4jClient
 from app.graph.read_only import ReadOnlyEvidenceGraphReader
+from app.orchestrator.task_coordinator import SPECIALIST_WORKER_TASK_TYPES, TaskCoordinatorService
 from app.services.appraisal.assessment_engine import CaseAppraisalService
 
 logger = get_logger(__name__)
@@ -118,14 +119,26 @@ def process_single_job(
         db.commit()
 
         reader = ReadOnlyEvidenceGraphReader(neo4j_client)
-        svc = CaseAppraisalService(db, reader)
-        svc.run_assessment(
-            case_id=job.case_id,
-            target_graph_version=job.target_graph_version,
-            assessment_stage=job.job_type,
-            verification_id=job.verification_id,
-            applicable_channels=job.applicable_channels_json or None,
-        )
+        from app.orchestrator.case_orchestrator import CaseOrchestrator
+
+        orch = CaseOrchestrator(db, graph_reader=reader, neo4j_client=neo4j_client)
+        if case is None:
+            raise RuntimeError(f"CaseAssessmentRecord '{job.case_id}' not found.")
+        if job.job_type == "INITIAL":
+            orch.execute_initial_assessment(
+                case=case,
+                graph_version=job.target_graph_version or "",
+                applicable_channels=job.applicable_channels_json or None,
+                idempotency_key=job.idempotency_key,
+            )
+        else:
+            orch.execute_reassessment(
+                case=case,
+                verification_id=job.verification_id,
+                target_graph_version=job.target_graph_version,
+                applicable_channels=job.applicable_channels_json or None,
+                idempotency_key=job.idempotency_key,
+            )
         job.status = "SUCCEEDED"
         job.locked_by = None
         job.error_message = None
@@ -179,11 +192,23 @@ def run_worker_loop() -> None:
                 now_mono = time.monotonic()
                 if now_mono - last_sweep >= 30.0:
                     recover_stale_jobs(db)
+                    TaskCoordinatorService(db, neo4j_client=neo4j_client).recover_stale_tasks()
                     last_sweep = now_mono
 
                 job = claim_next_job(db, worker_id=worker_id)
                 if job is not None:
                     process_single_job(db, neo4j_client, job)
+                    continue
+
+                coord = TaskCoordinatorService(db, neo4j_client=neo4j_client)
+                agent_task = coord.claim_next_task(
+                    worker_id=worker_id, task_types=SPECIALIST_WORKER_TASK_TYPES
+                )
+                if agent_task is not None:
+                    try:
+                        coord.execute_task(agent_task)
+                    except Exception:
+                        pass
                     continue
             finally:
                 db.close()

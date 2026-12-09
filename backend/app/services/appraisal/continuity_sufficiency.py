@@ -64,6 +64,10 @@ def analyze_continuity_and_sufficiency(
             )
         )
 
+    confirmed_cp_count = max(
+        len(dataset.counterparties),
+        len(dataset.confirmed_customer_names | dataset.confirmed_supplier_names),
+    )
     continuity_metric = MetricResult(
         metric_code="BUSINESS_CONTINUITY",
         metric_name="Business Continuity & Operating Span",
@@ -73,7 +77,7 @@ def analyze_continuity_and_sufficiency(
             "first_observed_month": months_observed[0] if months_observed else None,
             "last_observed_month": months_observed[-1] if months_observed else None,
             "registration_documents_count": len(reg_docs),
-            "counterparties_count": len(dataset.counterparties),
+            "counterparties_count": confirmed_cp_count,
         },
         unit="months",
         calculation_status=CalculationStatus.CALCULATED if span_months > 0 else CalculationStatus.NOT_ASSESSABLE,
@@ -120,11 +124,24 @@ def analyze_continuity_and_sufficiency(
     )
 
     # 3. Operating Expenses
-    opex_missing = [] if opex_recs else ["General operating expense records (rent, utilities, salaries)"]
+    unclassified_debits = [
+        t for t in dataset.transactions
+        if t.direction == "debit" and t.expense_category == ExpenseCategory.UNCLASSIFIED_OUTFLOW
+    ]
+    opex_missing: list[str] = []
+    if not opex_recs:
+        opex_missing.append("General operating expense records (rent, utilities, salaries)")
+    elif unclassified_debits:
+        opex_missing.append("Unclassified bank debits / ATM cash withdrawals lack expense purpose verification")
+    opex_status = (
+        "COMPLETE"
+        if (opex_recs and not unclassified_debits)
+        else ("PARTIAL" if opex_recs else "MISSING")
+    )
     domain_coverages.append(
         DomainCoverageResult(
             domain_name="OPERATING_EXPENSES",
-            completeness_status="COMPLETE" if opex_recs else "MISSING",
+            completeness_status=opex_status,
             missing_facts=opex_missing,
             provenance_breakdown=_provenance_breakdown(opex_recs),
         )
@@ -143,11 +160,17 @@ def analyze_continuity_and_sufficiency(
 
     # 5. Liabilities
     liab_docs = [d for d in dataset.documents if "loan" in str((d.get("properties") or {}).get("document_type") or "").lower()]
-    liab_missing = [] if (debt_recs or liab_docs) else ["Existing loan schedules or declaration of zero liabilities"]
+    has_zero_liab_decl = dataset.explicit_zero_liabilities and not debt_recs and not dataset.declared_liabilities
+    if has_zero_liab_decl:
+        liab_missing: list[str] = []
+        liab_status = "COMPLETE"
+    else:
+        liab_missing = [] if (debt_recs or liab_docs or dataset.declared_liabilities) else ["Existing loan schedules or declaration of zero liabilities"]
+        liab_status = "COMPLETE" if (debt_recs and liab_docs) else ("PARTIAL" if (debt_recs or liab_docs or dataset.declared_liabilities) else "MISSING")
     domain_coverages.append(
         DomainCoverageResult(
             domain_name="LIABILITIES",
-            completeness_status="COMPLETE" if (debt_recs and liab_docs) else ("PARTIAL" if (debt_recs or liab_docs) else "MISSING"),
+            completeness_status=liab_status,
             missing_facts=liab_missing,
             provenance_breakdown=_provenance_breakdown(debt_recs),
         )

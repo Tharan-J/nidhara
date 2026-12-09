@@ -143,6 +143,16 @@ class ClarificationRequestRecord(Base):
     priority: Mapped[str] = mapped_column(String(32), default="MEDIUM", nullable=False)
     materiality: Mapped[str] = mapped_column(String(32), default="MEDIUM", nullable=False)
     alternative_documents_csv: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    execution_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    expected_response_type: Mapped[str] = mapped_column(String(64), default="TEXT_OR_VOICE", nullable=False)
+    required_evidence_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    intake_session_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    presented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    routed_back_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    originating_agent_task_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("agent_tasks.task_id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
@@ -596,6 +606,9 @@ class CaseAssessmentRecord(Base):
     requested_tenure_months: Mapped[int] = mapped_column(Integer, nullable=False)
     proposed_interest_rate_pct: Mapped[Decimal] = mapped_column(Numeric(6, 4), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False)
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    stale_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    profile_version_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -635,6 +648,7 @@ class CaseAssessmentVersionRecord(Base):
     assessment_dimensions_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
     limitations_summary_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
     is_locked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    profile_version_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     calculated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
@@ -981,3 +995,349 @@ class CaseExecutionRecord(Base):
     errors_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Nidhara Intake Agent Models (Sessions, Progressive Profile, Docs, Notifications)
+# ---------------------------------------------------------------------------
+
+
+class IntakeSessionRecord(Base):
+    """Persistent conversational Intake Agent session scoped to business_id & workflow_id."""
+
+    __tablename__ = "intake_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    owner_subject_id: Mapped[str] = mapped_column(String(128), default="local-dev", nullable=False)
+    preferred_language: Mapped[str] = mapped_column(String(16), default="ta-IN", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="ACTIVE", index=True, nullable=False)
+    current_domain: Mapped[str] = mapped_column(String(64), default="owner_identity", nullable=False)
+    iterations: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    tool_calls_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    messages_json: Mapped[list[dict[str, Any]]] = mapped_column(_JSONB, default=list, nullable=False)
+    completeness_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    submitted_package_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class IntakeConversationTurnRecord(Base):
+    """Immutable turn-by-turn log of voice/text interactions within an Intake session."""
+
+    __tablename__ = "intake_conversation_turns"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    turn_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("intake_sessions.session_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    turn_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    speaker: Mapped[str] = mapped_column(String(32), nullable=False)  # OWNER | AGENT | SYSTEM
+    input_modality: Mapped[str] = mapped_column(String(16), nullable=False)  # VOICE | TEXT | DOCUMENT
+    original_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    transcript_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    language_code: Mapped[str] = mapped_column(String(16), default="ta-IN", nullable=False)
+    audio_storage_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tts_audio_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class BusinessProfileFactRecord(Base):
+    """Append-only versioned business profile fact preserving provenance and correction history."""
+
+    __tablename__ = "business_profile_facts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fact_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("intake_sessions.session_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    domain: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    field_path: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    value_json: Mapped[Any] = mapped_column(_JSONB, nullable=True)
+    availability_status: Mapped[str] = mapped_column(
+        String(32), default="KNOWN", nullable=False
+    )  # KNOWN | UNKNOWN | NOT_APPLICABLE | NOT_YET_COLLECTED | CONFLICTING_INFORMATION
+    source_type: Mapped[str] = mapped_column(
+        String(64), default="OWNER_DECLARED", nullable=False
+    )  # OWNER_DECLARED | USER_UPLOADED_DOCUMENT
+    source_ref_id: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    extraction_method: Mapped[str] = mapped_column(String(64), default="CONVERSATION_LLM", nullable=False)
+    extraction_confidence: Mapped[float | None] = mapped_column(Numeric(5, 4), nullable=True)
+    owner_confirmation_status: Mapped[str] = mapped_column(
+        String(32), default="UNCONFIRMED", nullable=False
+    )  # CONFIRMED | UNCONFIRMED | CORRECTED | DISPUTED
+    independent_verification_status: Mapped[str] = mapped_column(
+        String(32), default="UNVERIFIED", nullable=False
+    )  # Always UNVERIFIED at Intake
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True, index=True, nullable=False)
+    supersedes_fact_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    corrected_by_subject_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    correction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    affected_record_ids_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    conflict_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class IntakeDocumentRecord(Base):
+    """Uploaded business document metadata, storage reference, and OCR extraction state."""
+
+    __tablename__ = "intake_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("intake_sessions.session_id"), index=True, nullable=False
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    document_category: Mapped[str] = mapped_column(String(64), default="OTHER", nullable=False)
+    upload_source: Mapped[str] = mapped_column(
+        String(32), default="INDEPENDENT_LIBRARY", nullable=False
+    )  # GUIDED_REQUEST | INDEPENDENT_LIBRARY
+    guidance_request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    original_filename: Mapped[str] = mapped_column(String(256), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    storage_uri: Mapped[str] = mapped_column(Text, nullable=False)
+    ocr_status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True, nullable=False)
+    sarvam_job_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    sarvam_job_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sarvam_operation_type: Mapped[str | None] = mapped_column(String(32), nullable=True)  # PARSE | EXTRACT
+    extraction_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    extraction_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    raw_ocr_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    raw_understanding_json: Mapped[dict[str, Any] | None] = mapped_column(_JSONB, nullable=True)
+    interpretation_status: Mapped[str] = mapped_column(
+        String(32), default="PENDING", index=True, nullable=False
+    )  # PENDING | INTERPRETED | REQUIRES_REVIEW | FAILED
+    extracted_fields_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    field_confidences_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    pages_json: Mapped[dict[str, str]] = mapped_column(_JSONB, default=dict, nullable=False)
+    extraction_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class IntakeDocumentJobRecord(Base):
+    """Durable PostgreSQL-backed background job queue for Sarvam Vision OCR extraction."""
+
+    __tablename__ = "intake_document_jobs"
+    __table_args__ = (
+        Index(
+            "uq_active_intake_doc_job",
+            "document_id",
+            unique=True,
+            postgresql_where=text("status IN ('PENDING', 'CLAIMED', 'RUNNING', 'RETRY_WAIT')"),
+            sqlite_where=text("status IN ('PENDING', 'CLAIMED', 'RUNNING', 'RETRY_WAIT')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    document_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("intake_documents.document_id"), index=True, nullable=False
+    )
+    session_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    locked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class IntakeNotificationPreferenceRecord(Base):
+    """Explicit owner opt-in preference for proactive notifications (defaults to opted_in=False)."""
+
+    __tablename__ = "intake_notification_preferences"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    business_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    opted_in: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    preferred_channel: Mapped[str] = mapped_column(String(32), default="IN_APP_VOICE", nullable=False)
+    preferred_language: Mapped[str] = mapped_column(String(16), default="ta-IN", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class IntakeNotificationEventRecord(Base):
+    """Append-only lifecycle log for dossier availability and user notifications."""
+
+    __tablename__ = "intake_notification_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    case_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    dossier_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    clarification_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("clarification_requests.clarification_id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(
+        String(64), index=True, nullable=False
+    )  # DOSSIER_GENERATED | DOSSIER_READY | NOTIFICATION_ELIGIBLE | USER_NOTIFIED | EXPLANATION_REQUESTED | USER_ACKNOWLEDGED | DOSSIER_ACCESSED
+    eligible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    delivered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_retries: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    message_text: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ExternalAIUsageRecord(Base):
+    """Measurable consumption tracking for non-LLM AI services (Sarvam STT, TTS, Document AI)."""
+
+    __tablename__ = "external_ai_usage_records"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    usage_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    session_id: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    agent_name: Mapped[str] = mapped_column(String(64), default="intake_agent", index=True, nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), default="sarvam", index=True, nullable=False)
+    service_type: Mapped[str] = mapped_column(
+        String(32), index=True, nullable=False
+    )  # STT | TTS | VISION_PARSE | VISION_EXTRACT
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    audio_duration_seconds: Mapped[float | None] = mapped_column(Numeric(12, 3), nullable=True)
+    character_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    operation_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="SUCCESS", nullable=False)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True, nullable=False)
+
+
+class BusinessWorkflowRecord(Base):
+    """Authoritative, row-lockable workflow lifecycle state per workflow_id."""
+
+    __tablename__ = "business_workflows"
+    __table_args__ = (
+        Index(
+            "uq_active_business_workflow",
+            "business_id",
+            unique=True,
+            postgresql_where=text("is_active IS TRUE"),
+            sqlite_where=text("is_active = 1"),
+        ),
+        CheckConstraint(
+            "business_id <> '__ORPHANED_LEGACY__' OR is_active = false",
+            name="ck_orphan_workflow_inactive",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    workflow_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    workflow_mode: Mapped[str] = mapped_column(String(32), default="FIRST_TIME", nullable=False)
+    overall_status: Mapped[str] = mapped_column(String(48), default="INTAKE_IN_PROGRESS", index=True, nullable=False)
+    evidence_stage_status: Mapped[str] = mapped_column(String(32), default="NOT_STARTED", nullable=False)
+    initial_case_stage_status: Mapped[str] = mapped_column(String(32), default="NOT_STARTED", nullable=False)
+    verification_stage_status: Mapped[str] = mapped_column(String(32), default="NOT_STARTED", nullable=False)
+    final_case_stage_status: Mapped[str] = mapped_column(String(32), default="NOT_STARTED", nullable=False)
+    active_graph_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    active_verification_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    active_case_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    superseded_by_workflow_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("business_workflows.workflow_id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class AgentTaskRecord(Base):
+    """Unified transactional outbox & durable inter-agent task queue."""
+
+    __tablename__ = "agent_tasks"
+    __table_args__ = (
+        Index(
+            "uq_active_agent_task",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("status IN ('WAITING_DEPENDENCY', 'PENDING', 'CLAIMED', 'RUNNING', 'RETRY_WAIT')"),
+            sqlite_where=text("status IN ('WAITING_DEPENDENCY', 'PENDING', 'CLAIMED', 'RUNNING', 'RETRY_WAIT')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    parent_task_id: Mapped[str | None] = mapped_column(
+        String(128), ForeignKey("agent_tasks.task_id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    business_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    workflow_stage: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    originating_agent: Mapped[str] = mapped_column(String(64), nullable=False)
+    receiving_agent: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    task_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    related_record_ids_json: Mapped[list[str]] = mapped_column(_JSONB, default=list, nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    package_version: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(192), index=True, nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(_JSONB, default=dict, nullable=False)
+    result_json: Mapped[dict[str, Any] | None] = mapped_column(_JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="PENDING", index=True, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    locked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
+class AgentTaskDependencyRecord(Base):
+    """Normalized DAG dependency edge between AgentTaskRecords."""
+
+    __tablename__ = "agent_task_dependencies"
+    __table_args__ = (
+        UniqueConstraint("dependent_task_id", "prerequisite_task_id", name="uq_task_dependency_edge"),
+        CheckConstraint("dependent_task_id <> prerequisite_task_id", name="ck_no_self_task_dependency"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    dependent_task_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("agent_tasks.task_id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    prerequisite_task_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("agent_tasks.task_id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

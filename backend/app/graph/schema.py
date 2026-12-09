@@ -18,6 +18,8 @@ class NodeType(str, Enum):
     RECEIPT = "Receipt"
     EVIDENCE_SOURCE = "EvidenceSource"
     GRAPH_VERSION = "GraphVersion"
+    BANK_ACCOUNT = "BankAccount"
+    ASSET = "Asset"
 
 
 class RelationshipType(str, Enum):
@@ -34,6 +36,8 @@ class RelationshipType(str, Enum):
     BELONGS_TO = "BELONGS_TO"
     REFERENCES = "REFERENCES"
     DERIVED_FROM = "DERIVED_FROM"
+    SUPPLIED_BY = "SUPPLIED_BY"
+    PURCHASED_BY = "PURCHASED_BY"
 
 
 _DOMAIN_NODES = {
@@ -46,6 +50,8 @@ _DOMAIN_NODES = {
     NodeType.ORDER,
     NodeType.RECEIPT,
     NodeType.EVIDENCE_SOURCE,
+    NodeType.BANK_ACCOUNT,
+    NodeType.ASSET,
 }
 
 ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = {
@@ -68,6 +74,7 @@ ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = 
         (NodeType.BUSINESS, NodeType.TRANSACTION),
         (NodeType.TRANSACTION, NodeType.INVOICE),
         (NodeType.TRANSACTION, NodeType.ORDER),
+        (NodeType.TRANSACTION, NodeType.ASSET),
     },
     RelationshipType.SETTLES: {
         (NodeType.TRANSACTION, NodeType.INVOICE),
@@ -91,6 +98,7 @@ ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = 
             NodeType.DOCUMENT,
             NodeType.RECEIPT,
             NodeType.TRANSACTION,
+            NodeType.INVOICE,
         }
     },
     RelationshipType.CONTRADICTED_BY: {
@@ -109,7 +117,7 @@ ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = 
     RelationshipType.BELONGS_TO: {
         (src, tgt)
         for src in _DOMAIN_NODES
-        for tgt in {NodeType.BUSINESS, NodeType.GRAPH_VERSION}
+        for tgt in {NodeType.BUSINESS, NodeType.GRAPH_VERSION, NodeType.BANK_ACCOUNT}
     },
     RelationshipType.REFERENCES: {
         (NodeType.DOCUMENT, NodeType.INVOICE),
@@ -120,6 +128,7 @@ ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = 
         (NodeType.RECEIPT, NodeType.INVOICE),
         (NodeType.TRANSACTION, NodeType.INVOICE),
         (NodeType.TRANSACTION, NodeType.ORDER),
+        (NodeType.TRANSACTION, NodeType.ASSET),
     },
     RelationshipType.DERIVED_FROM: {
         (NodeType.TRANSACTION, NodeType.DOCUMENT),
@@ -132,6 +141,15 @@ ALLOWED_RELATIONSHIPS: dict[RelationshipType, set[tuple[NodeType, NodeType]]] = 
         (NodeType.TRANSACTION, NodeType.EVIDENCE_SOURCE),
         (NodeType.INVOICE, NodeType.EVIDENCE_SOURCE),
         (NodeType.GRAPH_VERSION, NodeType.GRAPH_VERSION),
+    },
+    RelationshipType.SUPPLIED_BY: {
+        (NodeType.ASSET, NodeType.COUNTERPARTY),
+        (NodeType.INVOICE, NodeType.COUNTERPARTY),
+        (NodeType.BUSINESS, NodeType.COUNTERPARTY),
+    },
+    RelationshipType.PURCHASED_BY: {
+        (NodeType.ASSET, NodeType.BUSINESS),
+        (NodeType.INVOICE, NodeType.BUSINESS),
     },
 }
 

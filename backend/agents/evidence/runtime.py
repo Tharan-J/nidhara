@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.exceptions import IntakeValidationError, OrchestratorHandoffError
 from app.core.logging import get_logger
-from app.db.models import AgentMessageRecord, EvidenceRunRecord, IntakePackageRecord
+from app.db.models import AgentMessageRecord, EvidenceRunRecord, GraphVersionRecord, IntakePackageRecord
 from app.graph.client import Neo4jClient
 from app.graph.repository import EvidenceGraphRepository
 from app.llm.base import LLMProviderAdapter
@@ -160,6 +160,135 @@ class EvidenceAgentRuntime:
             "error_message": None,
         }
         return self._execute_graph(run=run, intake=intake, initial_state=initial_state)
+
+    def apply_incremental_update(
+        self,
+        *,
+        intake: IntakePackage,
+        document_id: str | None = None,
+        llm: LLMProviderAdapter | None = None,
+    ) -> dict[str, Any]:
+        """Apply an incremental Evidence update for new documents/facts without calling start()."""
+        workflow_id = intake.metadata.workflow_id
+        business_id = intake.metadata.business_id
+
+        run = self.db.scalar(
+            select(EvidenceRunRecord).where(EvidenceRunRecord.workflow_id == workflow_id)
+        )
+        if run is None:
+            created = self.start(intake)
+            return {
+                "workflow_id": created.workflow_id,
+                "status": created.status,
+                "graph_version": created.current_graph_version,
+                "changed_record_ids": [r.record_id for r in intake.financial_records],
+            }
+
+        existing_pkg = self.db.scalar(
+            select(IntakePackageRecord).where(IntakePackageRecord.workflow_id == workflow_id)
+        )
+        prev_record_ids: set[str] = set()
+        if existing_pkg is not None and isinstance(existing_pkg.payload_json, dict):
+            for rec in existing_pkg.payload_json.get("financial_records") or []:
+                if isinstance(rec, dict) and rec.get("record_id"):
+                    prev_record_ids.add(str(rec["record_id"]))
+
+        # Identify records introduced by this document or since the last package snapshot
+        changed_record_ids = [
+            r.record_id
+            for r in intake.financial_records
+            if (document_id and r.document_id == document_id) or (r.record_id not in prev_record_ids)
+        ]
+        if document_id:
+            changed_record_ids.append(document_id)
+        changed_record_ids = list(dict.fromkeys(changed_record_ids))
+
+        # Idempotency: if the exact same package_id already produced a submitted graph version, skip rerun
+        if (
+            existing_pkg is not None
+            and existing_pkg.package_id == intake.metadata.package_id
+            and run.status == "COMPLETED"
+            and run.current_graph_version
+        ):
+            gv_rec = self.db.scalar(
+                select(GraphVersionRecord).where(
+                    GraphVersionRecord.business_id == business_id,
+                    GraphVersionRecord.graph_version == run.current_graph_version,
+                    GraphVersionRecord.submitted_for_verification.is_(True),
+                )
+            )
+            if gv_rec is not None:
+                return {
+                    "workflow_id": workflow_id,
+                    "status": run.status,
+                    "graph_version": run.current_graph_version,
+                    "changed_record_ids": [],
+                    "idempotent_skip": True,
+                }
+
+        if existing_pkg is None:
+            self.db.add(
+                IntakePackageRecord(
+                    workflow_id=workflow_id,
+                    package_id=intake.metadata.package_id,
+                    business_id=business_id,
+                    payload_json=intake.model_dump(mode="json"),
+                )
+            )
+        else:
+            existing_pkg.package_id = intake.metadata.package_id
+            existing_pkg.payload_json = intake.model_dump(mode="json")
+
+        parent_gv = run.current_graph_version
+        inc_msg = {
+            "role": "user",
+            "content": (
+                f"Orchestrator Incremental Evidence Update for workflow_id='{workflow_id}', "
+                f"business_id='{business_id}', parent_graph_version='{parent_gv}', "
+                f"document_id='{document_id or ''}'.\n"
+                "1. Call create_graph_version(parent_graph_version=..., version_reason=...) to create a new graph version.\n"
+                "2. Call materialize_intake_records(graph_version=<new_gv>) so all updated documents and records are materialized.\n"
+                "3. Reconcile new entities and supported relationships without fabricating links.\n"
+                "4. Call submit_verification_package(graph_version=<new_gv>)."
+            ),
+        }
+        messages = [*run.messages_json, inc_msg]
+        run.status = "RUNNING"
+        run.messages_json = messages
+        self.db.commit()
+
+        initial_state: EvidenceAgentState = {
+            "workflow_id": workflow_id,
+            "business_id": business_id,
+            "messages": messages,
+            "pending_tool_calls": [],
+            "iterations": run.iterations,
+            "tool_calls_count": run.tool_calls_count,
+            "status": "RUNNING",
+            "graph_version": parent_gv,
+            "clarification_requested": False,
+            "pending_clarification_id": None,
+            "verification_submitted": False,
+            "cross_exam_submitted": False,
+            "error_message": None,
+        }
+        updated_run = self._execute_graph(
+            run=run,
+            intake=intake,
+            initial_state=initial_state,
+            llm=llm,
+        )
+        new_gv = updated_run.current_graph_version
+        if updated_run.status != "COMPLETED" or not new_gv:
+            raise OrchestratorHandoffError(
+                f"Incremental Evidence update did not complete cleanly (status='{updated_run.status}', graph_version='{new_gv}')."
+            )
+        return {
+            "workflow_id": workflow_id,
+            "status": updated_run.status,
+            "graph_version": new_gv,
+            "changed_record_ids": changed_record_ids,
+        }
 
     def resume_with_clarification(
         self,
