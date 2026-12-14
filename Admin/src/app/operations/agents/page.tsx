@@ -1,97 +1,203 @@
 "use client";
 
-import React, { useState } from "react";
+import Link from "next/link";
+import React, { useCallback, useEffect, useState } from "react";
 import { AdminShell } from "@/components/AdminShell";
 import { SectionCard, UnavailableState } from "@/components/ui/DataState";
+import { fetchAdminApi } from "@/lib/apiClient";
 
-const CORE_AGENTS = [
-  {
-    name: "Evidence Agent",
-    subtitle:
-      "Documents processed, transactions extracted, records normalized, graph updates, rework",
-    endpoint: "/api/admin/operations/agents/evidence",
-  },
-  {
-    name: "Verification Agent – Bravest",
-    subtitle:
-      "Verification executions, graph versions inspected, findings generated/resolved, re-verification",
-    endpoint: "/api/admin/operations/agents/verification",
-  },
-  {
-    name: "Intake Voice Agent",
-    subtitle:
-      "Onboarding sessions, profile & document collection, STT/TTS latency, language usage",
-    endpoint: "/api/admin/operations/agents/voice",
-  },
+interface AgentStatusItem {
+  name: string;
+  status: string;
+}
+
+interface ExecutionItem {
+  execution_id: string;
+  agent_name: string;
+  business_id: string;
+  status: string;
+  created_at?: string;
+}
+
+const AGENT_DEFS = [
+  { key: "INTAKE_AGENT", label: "Intake Voice Agent", match: "Intake", desc: "Onboarding and voice intake." },
+  { key: "EVIDENCE_AGENT", label: "Evidence Intelligence Agent", match: "Evidence", desc: "Extract and reconcile financial evidence." },
+  { key: "VERIFICATION_AGENT", label: "Verification Agent", match: "Verification", desc: "Validate financial evidence and discrepancies." },
+  { key: "CASE_AGENT", label: "Case Agent", match: "Case", desc: "Scheme matching and case assessment." },
 ];
 
-export default function AgentManagementPage() {
-  const [caseTab, setCaseTab] = useState<"business" | "scheme">("business");
+export default function AgentOverviewPage() {
+  const [agents, setAgents] = useState<AgentStatusItem[]>([]);
+  const [executions, setExecutions] = useState<ExecutionItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [sRes, eRes] = await Promise.all([
+      fetchAdminApi<{ agents?: AgentStatusItem[] }>("/api/v1/admin/agents/status"),
+      fetchAdminApi<{ executions?: ExecutionItem[] }>("/api/v1/admin/agents/executions"),
+    ]);
+    if (sRes.status === "ok" && sRes.data) {
+      setAgents(sRes.data.agents ?? []);
+      setError(null);
+    } else {
+      setError(sRes.message || "Agent status unavailable.");
+    }
+    if (eRes.status === "ok" && eRes.data) {
+      setExecutions(eRes.data.executions ?? []);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const healthyCount = agents.filter((a) => a.status === "Running" || a.status === "Healthy" || a.status === "AVAILABLE").length;
+  const completedCount = executions.filter((e) => e.status === "COMPLETED").length;
+  const failedCount = executions.filter((e) => e.status === "FAILED").length;
+  const activeCount = executions.filter((e) => e.status === "RUNNING" || e.status === "PENDING").length;
+  const terminalCount = completedCount + failedCount;
+  const successRate = terminalCount > 0 ? `${((completedCount / terminalCount) * 100).toFixed(1)}%` : "—";
 
   return (
-    <AdminShell title="Agent Management">
-      {/* Orchestrator kept distinct from AI Agents */}
-      <SectionCard
-        title="Workflow Orchestrator (Deterministic Coordinator)"
-        subtitle="Distinct from AI agents: workflows coordinated, routing decisions, handoffs, transitions, retries & recovery."
-      >
-        <UnavailableState endpoint="/api/admin/operations/orchestrator" />
-      </SectionCard>
-
-      {/* Dedicated Case Agent Operations */}
-      <SectionCard
-        title="Case Agent Operations"
-        subtitle="Dedicated workspace for Business & Credit Intelligence and Live Scheme Intelligence."
-      >
-        <div className="mb-4 flex gap-2 border-b border-slate-200">
-          <button
-            onClick={() => setCaseTab("business")}
-            className={`border-b-2 px-3 pb-2 text-xs font-medium transition-colors ${
-              caseTab === "business"
-                ? "border-[#064E3B] text-[#064E3B]"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            Module 1 — Business & Credit Intelligence
-          </button>
-          <button
-            onClick={() => setCaseTab("scheme")}
-            className={`border-b-2 px-3 pb-2 text-xs font-medium transition-colors ${
-              caseTab === "scheme"
-                ? "border-[#064E3B] text-[#064E3B]"
-                : "border-transparent text-slate-500 hover:text-slate-900"
-            }`}
-          >
-            Module 2 — Live Scheme Intelligence
-          </button>
-        </div>
-
-        {caseTab === "business" ? (
-          <UnavailableState
-            title="Business & Credit Intelligence Unavailable"
-            message="Covers scheme discovery requests, credit-readiness assessments, eligibility evaluations, explainable Q&A, what-if simulations, missing requirements, and individual execution inspection."
-            endpoint="/api/admin/operations/agents/case/business-intelligence"
-          />
-        ) : (
-          <UnavailableState
-            title="Live Scheme Intelligence Unavailable"
-            message="Covers monitored sources, new schemes discovered, existing scheme changes, failed retrievals, confirmed/unconfirmed updates, and pending administrative reviews."
-            endpoint="/api/admin/operations/agents/case/scheme-intelligence"
-          />
-        )}
-      </SectionCard>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {CORE_AGENTS.map((agent) => (
-          <SectionCard
-            key={agent.name}
-            title={agent.name}
-            subtitle={agent.subtitle}
-          >
-            <UnavailableState endpoint={agent.endpoint} />
-          </SectionCard>
-        ))}
+    <AdminShell title="Agent Overview">
+      <div className="flex justify-end">
+        <button type="button" onClick={load} className="rounded bg-[#064E3B] px-3 py-1.5 text-xs font-medium text-white">
+          Refresh
+        </button>
       </div>
+
+      {loading ? (
+        <p className="text-xs text-[#64748B]">Loading agent overview...</p>
+      ) : error ? (
+        <UnavailableState title="Agent Overview Unavailable" message={error} />
+      ) : (
+        <div className="space-y-4">
+          {/* 5 KPI Cards */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-xs">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-[#64748B]">Configured Agents</p>
+              <p className="mt-1 text-2xl font-bold text-[#1F2937]">{AGENT_DEFS.length}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-[#64748B]">Healthy Agents</p>
+              <p className="mt-1 text-2xl font-bold text-[#0B5D3B]">{healthyCount}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-[#64748B]">Active Executions</p>
+              <p className="mt-1 text-2xl font-bold text-[#1F2937]">{activeCount}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-[#64748B]">Failed Executions</p>
+              <p className="mt-1 text-2xl font-bold text-rose-600">{failedCount}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-[#64748B]">Success Rate</p>
+              <p className="mt-1 text-2xl font-bold text-[#0B5D3B]">{successRate}</p>
+            </div>
+          </div>
+
+          {/* 2x2 Agent Cards */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {AGENT_DEFS.map((def) => {
+              const statusObj = agents.find((a) => a.name.toLowerCase().includes(def.match.toLowerCase()));
+              const statusLabel = statusObj?.status || "Unavailable";
+              const isHealthy = statusLabel === "Running" || statusLabel === "Healthy" || statusLabel === "AVAILABLE";
+              const agentExecs = executions.filter((e) => e.agent_name === def.key);
+              const aCompleted = agentExecs.filter((e) => e.status === "COMPLETED").length;
+              const aActive = agentExecs.filter((e) => e.status === "RUNNING" || e.status === "PENDING").length;
+              const aFailed = agentExecs.filter((e) => e.status === "FAILED").length;
+
+              return (
+                <div key={def.key} className="rounded-xl border border-[#E2E8F0] bg-white p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">{def.label}</div>
+                      <div className="mt-0.5 text-slate-500">Responsibility: {def.desc}</div>
+                    </div>
+                    <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${isHealthy ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-5 items-center gap-2 border-t border-slate-100 pt-3">
+                    <div><div className="text-slate-400">Total</div><div className="font-bold text-slate-800">{agentExecs.length}</div></div>
+                    <div><div className="text-slate-400">Completed</div><div className="font-bold text-emerald-700">{aCompleted}</div></div>
+                    <div><div className="text-slate-400">Active</div><div className="font-bold text-slate-800">{aActive}</div></div>
+                    <div><div className="text-slate-400">Failed</div><div className="font-bold text-rose-600">{aFailed}</div></div>
+                    <div className="text-right">
+                      <Link href={`/operations/explorer?agent=${encodeURIComponent(def.key)}`} className="font-medium text-emerald-800 underline">
+                        View executions →
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Bottom Row: Recent Agent Activity & Operational Alerts */}
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <SectionCard title="Recent Agent Activity">
+              {executions.length === 0 ? (
+                <p className="text-xs text-[#64748B]">No recent agent executions.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 text-slate-500">
+                      <tr>
+                        <th className="py-2 pr-3">Agent</th>
+                        <th className="py-2 pr-3">Execution ID</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {executions.slice(0, 5).map((e) => (
+                        <tr key={e.execution_id}>
+                          <td className="py-2 pr-3 font-medium text-slate-800">{e.agent_name}</td>
+                          <td className="py-2 pr-3 font-mono">{e.execution_id}</td>
+                          <td className="py-2 pr-3">{e.status}</td>
+                          <td className="py-2">
+                            <Link href={`/operations/explorer?execution_id=${encodeURIComponent(e.execution_id)}`} className="font-medium text-emerald-800 underline">
+                              Inspect →
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard title="Operational Alerts">
+              <div className="space-y-2 text-xs">
+                {agents.filter((a) => a.status !== "Running" && a.status !== "Healthy" && a.status !== "AVAILABLE").map((a) => (
+                  <div key={a.name} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                    <span className="font-medium text-amber-900">{a.name} is {a.status}</span>
+                    <Link href="/operations/health" className="font-medium text-emerald-800 underline">System Health →</Link>
+                  </div>
+                ))}
+                {executions.filter((e) => e.status === "FAILED").slice(0, 3).map((e) => (
+                  <div key={e.execution_id} className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-3 py-2">
+                    <span className="font-medium text-rose-900">{e.agent_name} failed ({e.execution_id})</span>
+                    <Link href={`/operations/explorer?execution_id=${encodeURIComponent(e.execution_id)}`} className="font-medium text-emerald-800 underline">
+                      View error details →
+                    </Link>
+                  </div>
+                ))}
+                {failedCount === 0 && healthyCount === agents.length && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 font-medium text-emerald-900">
+                    All configured agents are healthy with zero failed executions.
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+          </div>
+        </div>
+      )}
     </AdminShell>
   );
 }

@@ -24,18 +24,27 @@ def _jsonb() -> sa.JSON:
 
 def upgrade() -> None:
     """Add execution/component/status/cached_tokens to llm_usage_records and create case_executions."""
-    op.add_column("llm_usage_records", sa.Column("execution_id", sa.String(length=128), nullable=True))
-    op.add_column("llm_usage_records", sa.Column("component", sa.String(length=128), nullable=True))
-    op.add_column("llm_usage_records", sa.Column("request_id", sa.String(length=128), nullable=True))
-    op.add_column(
-        "llm_usage_records",
-        sa.Column("status", sa.String(length=32), nullable=False, server_default="SUCCESS"),
-    )
-    op.add_column(
-        "llm_usage_records",
-        sa.Column("cached_tokens", sa.Integer(), nullable=False, server_default="0"),
-    )
-    op.create_index("ix_llm_usage_records_execution_id", "llm_usage_records", ["execution_id"])
+    bind = op.get_bind()
+    existing_cols = {c["name"] for c in sa.inspect(bind).get_columns("llm_usage_records")}
+    if "execution_id" not in existing_cols:
+        op.add_column("llm_usage_records", sa.Column("execution_id", sa.String(length=128), nullable=True))
+    if "component" not in existing_cols:
+        op.add_column("llm_usage_records", sa.Column("component", sa.String(length=128), nullable=True))
+    if "request_id" not in existing_cols:
+        op.add_column("llm_usage_records", sa.Column("request_id", sa.String(length=128), nullable=True))
+    if "status" not in existing_cols:
+        op.add_column(
+            "llm_usage_records",
+            sa.Column("status", sa.String(length=32), nullable=False, server_default="SUCCESS"),
+        )
+    if "cached_tokens" not in existing_cols:
+        op.add_column(
+            "llm_usage_records",
+            sa.Column("cached_tokens", sa.Integer(), nullable=False, server_default="0"),
+        )
+    existing_indexes = {i["name"] for i in sa.inspect(bind).get_indexes("llm_usage_records")}
+    if "ix_llm_usage_records_execution_id" not in existing_indexes:
+        op.create_index("ix_llm_usage_records_execution_id", "llm_usage_records", ["execution_id"])
 
     op.create_table(
         "case_executions",

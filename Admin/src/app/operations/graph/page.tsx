@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import ReactFlow, {
   Background,
   Controls,
@@ -31,6 +32,7 @@ import { EvidenceInspector } from "@/components/graph/EvidenceInspector";
 import { BottomRecordsPanel } from "@/components/graph/BottomRecordsPanel";
 import { fetchAdminApi } from "@/lib/apiClient";
 import { DEMO_EVIDENCE_GRAPH } from "@/lib/demoEvidenceGraph";
+import { getDemoMode } from "@/lib/demoMode";
 import {
   EvidenceGraphEdgeData,
   EvidenceGraphNodeData,
@@ -50,10 +52,13 @@ type LoadState =
 
 const nodeTypes = { evidenceNode: EvidenceNodeCard };
 
-export default function EvidenceGraphExplorerPage() {
-  const [businessInput, setBusinessInput] = useState("");
-  const [activeBusinessId, setActiveBusinessId] = useState<string>("");
-  const [graphVersion, setGraphVersion] = useState<string>("latest");
+function EvidenceGraphExplorerContent() {
+  const searchParams = useSearchParams();
+  const initialBiz = searchParams.get("business_id") ?? "";
+  const initialVer = searchParams.get("graph_version") ?? "latest";
+  const [businessInput, setBusinessInput] = useState(initialBiz);
+  const [activeBusinessId, setActiveBusinessId] = useState<string>(initialBiz);
+  const [graphVersion, setGraphVersion] = useState<string>(initialVer);
   const [dateRange, setDateRange] = useState<string>("30d");
   const [demoMode, setDemoMode] = useState<boolean>(false);
 
@@ -125,6 +130,12 @@ export default function EvidenceGraphExplorerPage() {
 
   // Handle Demo Mode toggle
   useEffect(() => {
+    if (getDemoMode()) {
+      setDemoMode(true);
+    }
+  }, []);
+
+  useEffect(() => {
     if (demoMode) {
       setPayload(DEMO_EVIDENCE_GRAPH);
       setActiveBusinessId(DEMO_EVIDENCE_GRAPH.business_id);
@@ -137,6 +148,12 @@ export default function EvidenceGraphExplorerPage() {
   }, [demoMode, activeBusinessId]);
 
   // Build React Flow nodes & edges whenever payload or filters change
+  useEffect(() => {
+    if (getDemoMode()) {
+      setDemoMode(true);
+    }
+  }, []);
+
   useEffect(() => {
     if (!payload) {
       setNodes([]);
@@ -605,5 +622,13 @@ export default function EvidenceGraphExplorerPage() {
       {/* Bottom Tabbed Information Panel */}
       <BottomRecordsPanel records={payload?.records} />
     </AdminShell>
+  );
+}
+
+export default function EvidenceGraphExplorerPage() {
+  return (
+    <Suspense fallback={null}>
+      <EvidenceGraphExplorerContent />
+    </Suspense>
   );
 }

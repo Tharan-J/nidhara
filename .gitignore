@@ -56,3 +56,6 @@ Thumbs.db
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+Admin/.next/
+Admin/test-results/

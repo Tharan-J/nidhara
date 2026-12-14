@@ -24,18 +24,28 @@ import { useDemoMode } from "@/lib/demoMode";
 
 export default function ExecutiveDashboardPage() {
   const [demo] = useDemoMode();
-  const [liveHealth, setLiveHealth] = useState<string | null>(null);
+  const [liveSummary, setLiveSummary] = useState<{
+    total_msmes: number;
+    verified_profiles: number;
+    scheme_eligible: number;
+    pending_reviews: number;
+  } | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (demo) return;
     (async () => {
-      const res = await fetchAdminApi<{ status: string }>("/api/v1/case/health");
+      const res = await fetchAdminApi<{
+        total_msmes: number;
+        verified_profiles: number;
+        scheme_eligible: number;
+        pending_reviews: number;
+      }>("/api/v1/admin/dashboard/summary");
       if (res.status === "ok" && res.data) {
-        setLiveHealth(res.data.status);
+        setLiveSummary(res.data);
         setLiveError(null);
       } else {
-        setLiveHealth(null);
+        setLiveSummary(null);
         setLiveError(res.message || "Live backend metrics unavailable.");
       }
     })();
@@ -52,12 +62,28 @@ export default function ExecutiveDashboardPage() {
         {liveError ? (
           <UnavailableState
             title="Live Backend Metrics Unavailable"
-            message={`${liveError} Switch to Demo Mode in the top bar to preview the reference dashboard.`}
+            message={`${liveError} Sign in on Scheme Management (/admin/approvals) or switch to Demo Mode to preview.`}
           />
+        ) : !liveSummary ? (
+          <p className="text-xs text-[#64748B]">Loading live dashboard metrics...</p>
         ) : (
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-xs text-[#1F2937]">
-            Live Mode active. Case Agent health: <strong>{liveHealth ?? "checking..."}</strong>.
-            Executive MSME aggregation endpoints are pending backend implementation.
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-xs text-[#64748B]">Total MSMEs</p>
+              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.total_msmes}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-xs text-[#64748B]">Verified Profiles</p>
+              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.verified_profiles}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-xs text-[#64748B]">Scheme-Eligible</p>
+              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.scheme_eligible}</p>
+            </div>
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+              <p className="text-xs text-[#64748B]">Pending Reviews</p>
+              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.pending_reviews}</p>
+            </div>
           </div>
         )}
       </AdminShell>

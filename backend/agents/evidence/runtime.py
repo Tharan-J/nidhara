@@ -114,13 +114,17 @@ class EvidenceAgentRuntime:
                 f"Workflow '{workflow_id}' already exists with status '{existing.status}'."
             )
 
-        pkg_record = IntakePackageRecord(
-            workflow_id=workflow_id,
-            package_id=intake.metadata.package_id,
-            business_id=business_id,
-            payload_json=intake.model_dump(mode="json"),
+        pkg_record = self.db.scalar(
+            select(IntakePackageRecord).where(IntakePackageRecord.workflow_id == workflow_id)
         )
-        self.db.add(pkg_record)
+        if pkg_record is None:
+            pkg_record = IntakePackageRecord(
+                workflow_id=workflow_id,
+                package_id=intake.metadata.package_id,
+                business_id=business_id,
+                payload_json=intake.model_dump(mode="json"),
+            )
+            self.db.add(pkg_record)
 
         initial_messages = [
             {

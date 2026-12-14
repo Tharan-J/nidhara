@@ -1,9 +1,11 @@
 """FastAPI application entrypoint for Nidhara Evidence Backend."""
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_v1_router
+from app.core.auth import verify_session_token
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.graph.client import Neo4jClient
@@ -33,4 +35,30 @@ app = FastAPI(
     description="Nidhara Evidence Agent Backend — Business Transaction Evidence Graph",
     lifespan=lifespan,
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def inject_auth_context(request: Request, call_next):
+    request.state.auth_context = None
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        ctx = verify_session_token(token)
+        if ctx is not None:
+            request.state.auth_context = ctx
+    return await call_next(request)
+
+
 app.include_router(api_v1_router)

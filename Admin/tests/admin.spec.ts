@@ -88,7 +88,8 @@ test("What-if simulation form renders mocked result without mutating", async ({ 
     })
   );
   await page.goto("/operations/simulations", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Simulate" }).click();
+  await page.getByRole("button", { name: "Run simulation" }).click();
+  await page.getByRole("button", { name: /Technical response/i }).click();
   await expect(page.locator("pre")).toContainText('"simulated": true');
 });
 

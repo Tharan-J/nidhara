@@ -8,7 +8,7 @@ export default defineConfig({
     headless: true,
   },
   webServer: {
-    command: "npm run start",
+    command: process.env.PW_PROD === "1" ? "npm run start" : "npm run dev -- -p 3001",
     url: "http://127.0.0.1:3001",
     reuseExistingServer: true,
     timeout: 60000,
