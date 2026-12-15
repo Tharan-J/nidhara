@@ -41,7 +41,7 @@ class SettingsScreen extends ConsumerWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.storefront_outlined),
                   title: Text(l10n.moreBusinessProfile),
-                  subtitle: Text(session.phoneMasked ?? 'Demo Session'),
+                  subtitle: Text(session.phoneMasked ?? 'Active Session'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppRoutes.businessProfile),
                 ),

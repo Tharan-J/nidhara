@@ -1,71 +1,124 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 
-/// Wraps `just_audio` for speech playback and manages simulated playback timing
-/// when backend Sarvam Bulbul audio bytes are not yet connected.
+import '../../../../core/logging/app_logger.dart';
+
+/// Wraps `just_audio` for real WAV speech playback via temporary file source
+/// and reliable `ProcessingState.completed` tracking.
 class AudioPlaybackService {
   AudioPlaybackService({AudioPlayer? player})
     : _player = player ?? AudioPlayer();
 
   final AudioPlayer _player;
+  StreamSubscription<PlayerState>? _stateSubscription;
   Timer? _simulatedTimer;
+  File? _tempAudioFile;
 
-  Future<void> playBytesOrSimulate({
-    Uint8List? audioBytes,
-    Duration simulatedDuration = const Duration(milliseconds: 1600),
+  /// Plays real WAV audio bytes returned by the backend TTS engine.
+  ///
+  /// Does NOT fall back to simulated playback on error; logs details and
+  /// invokes [onError] so the caller can surface a real failure state.
+  Future<void> playBytes({
+    required Uint8List audioBytes,
+    required void Function() onComplete,
+    required void Function(Object error) onError,
+  }) async {
+    await stop();
+    if (audioBytes.isEmpty) {
+      final err = StateError('TTS audio payload is empty.');
+      AppLogger.error('TTS', err.toString());
+      onError(err);
+      return;
+    }
+
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}nidhara_tts_${DateTime.now().millisecondsSinceEpoch}.wav',
+      );
+      await file.writeAsBytes(audioBytes, flush: true);
+      _tempAudioFile = file;
+
+      var completed = false;
+      await _stateSubscription?.cancel();
+      _stateSubscription = _player.playerStateStream.listen(
+        (playerState) {
+          if (!completed &&
+              playerState.processingState == ProcessingState.completed) {
+            completed = true;
+            AppLogger.info('TTS', 'Audio playback completed.');
+            onComplete();
+          }
+        },
+        onError: (Object error) {
+          AppLogger.error('TTS', 'Audio playback stream error: $error');
+          if (!completed) {
+            completed = true;
+            onError(error);
+          }
+        },
+      );
+
+      await _player.setFilePath(file.path);
+      AppLogger.info(
+        'TTS',
+        'Starting WAV playback (${audioBytes.length} bytes).',
+      );
+      await _player.play();
+    } catch (e) {
+      AppLogger.error('TTS', 'Failed to play TTS audio bytes: $e');
+      await _cleanupTempFile();
+      onError(e);
+    }
+  }
+
+  /// Demo-mode only timer to simulate speaking state when no live backend audio
+  /// is available.
+  Future<void> simulatePlayback({
+    Duration duration = const Duration(milliseconds: 1600),
     required void Function() onComplete,
   }) async {
     await stop();
-    if (audioBytes != null && audioBytes.isNotEmpty) {
+    _simulatedTimer = Timer(duration, onComplete);
+  }
+
+  Future<void> _cleanupTempFile() async {
+    final file = _tempAudioFile;
+    _tempAudioFile = null;
+    if (file != null) {
       try {
-        await _player.setAudioSource(_MemoryAudioSource(audioBytes));
-        await _player.play();
-        onComplete();
-        return;
-      } catch (_) {
-        // Fall through to simulated playback timer when platform codec is absent.
+        if (await file.exists()) {
+          await file.delete();
+        }
+      } catch (e) {
+        AppLogger.warn('TTS', 'Failed to delete temp TTS file: $e');
       }
     }
-
-    _simulatedTimer = Timer(simulatedDuration, onComplete);
   }
 
   Future<void> stop() async {
     _simulatedTimer?.cancel();
     _simulatedTimer = null;
+    await _stateSubscription?.cancel();
+    _stateSubscription = null;
     try {
       await _player.stop();
-    } catch (_) {
-      // Ignore in test environments without native player channel.
+    } catch (e) {
+      AppLogger.warn('TTS', 'Audio player stop error: $e');
     }
+    await _cleanupTempFile();
   }
 
   Future<void> dispose() async {
     await stop();
     try {
       await _player.dispose();
-    } catch (_) {
-      // Ignore cleanup errors.
+    } catch (e) {
+      AppLogger.warn('TTS', 'Audio player dispose error: $e');
     }
-  }
-}
-
-class _MemoryAudioSource extends StreamAudioSource {
-  _MemoryAudioSource(this._bytes);
-  final Uint8List _bytes;
-
-  @override
-  Future<StreamAudioResponse> request([int? start, int? end]) async {
-    final s = start ?? 0;
-    final e = end ?? _bytes.length;
-    return StreamAudioResponse(
-      sourceLength: _bytes.length,
-      contentLength: e - s,
-      offset: s,
-      stream: Stream.value(_bytes.sublist(s, e)),
-      contentType: 'audio/wav',
-    );
   }
 }

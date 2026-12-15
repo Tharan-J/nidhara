@@ -1,9 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nidhara/app/router/app_routes.dart';
 import 'package:nidhara/core/errors/app_failure.dart';
+import 'package:nidhara/core/network/api_client.dart';
+import 'package:nidhara/core/network/nidhara_backend_service.dart';
+import 'package:nidhara/core/storage/secure_token_storage.dart';
 import 'package:nidhara/features/business_ledger/domain/ledger_entry.dart';
 import 'package:nidhara/features/voice_assistant/data/repositories/demo_voice_repository.dart';
+import 'package:nidhara/features/voice_assistant/data/repositories/remote_voice_repository.dart';
+import 'package:nidhara/features/voice_assistant/data/services/audio_recorder_service.dart';
 import 'package:nidhara/features/voice_assistant/domain/entities/voice_session_state.dart';
 import 'package:nidhara/features/voice_assistant/domain/usecases/voice_action_router.dart';
 import 'package:nidhara/features/voice_assistant/presentation/controllers/voice_session_controller.dart';
@@ -110,7 +118,13 @@ void main() {
     test(
       'transitions through confirmationRequired -> completed on sale confirm',
       () async {
-        final container = ProviderContainer();
+        final container = ProviderContainer(
+          overrides: [
+            voiceRepositoryProvider.overrideWithValue(
+              const DemoVoiceRepository(),
+            ),
+          ],
+        );
         addTearDown(container.dispose);
 
         final ctrl = container.read(voiceSessionControllerProvider.notifier);
@@ -158,6 +172,57 @@ void main() {
         container.read(voiceSessionControllerProvider).phase,
         VoiceSessionPhase.offline,
       );
+    });
+  });
+
+  group('RemoteVoiceRepository backend /turns contract', () {
+    RemoteVoiceRepository buildRepo() {
+      final backend = NidharaBackendService(
+        apiClient: ApiClient(tokenStorage: SecureTokenStorage()),
+      );
+      return RemoteVoiceRepository(
+        backendService: backend,
+        ensureSession: () async => 'isess_test',
+      );
+    }
+
+    test('parses agent_reply_text, agent_reply_audio_base64, and transcript', () {
+      final repo = buildRepo();
+      final sampleWav = Uint8List.fromList(<int>[82, 73, 70, 70, 1, 2, 3, 4]);
+      final res = repo.parseTurnResponse(<String, dynamic>{
+        'turn_id': 'turn_123',
+        'transcript': 'My sales today are 5000',
+        'agent_reply_text': 'Recorded your sales figure.',
+        'agent_reply_audio_base64': base64Encode(sampleWav),
+      });
+
+      expect(res.isSimulated, isFalse);
+      expect(res.transcript, 'My sales today are 5000');
+      expect(res.assistantReply, 'Recorded your sales figure.');
+      expect(res.audioBytes, sampleWav);
+    });
+
+    test('throws ServerFailure when agent_reply_text is missing', () {
+      final repo = buildRepo();
+      expect(
+        () => repo.parseTurnResponse(<String, dynamic>{'turn_id': 'turn_123'}),
+        throwsA(isA<ServerFailure>()),
+      );
+    });
+
+    test('throws ServerFailure when agent_reply_audio_base64 is malformed', () {
+      final repo = buildRepo();
+      expect(
+        () => repo.parseTurnResponse(<String, dynamic>{
+          'agent_reply_text': 'Hello',
+          'agent_reply_audio_base64': '!!!not-valid-base64!!!',
+        }),
+        throwsA(isA<ServerFailure>()),
+      );
+    });
+
+    test('recorder MIME type matches backend WAV STT contract', () {
+      expect(AudioRecorderService.mimeType, 'audio/wav');
     });
   });
 }

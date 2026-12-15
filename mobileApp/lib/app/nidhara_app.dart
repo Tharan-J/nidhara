@@ -9,11 +9,24 @@ import 'theme/app_theme.dart';
 
 /// Root MaterialApp.router configured with Riverpod, GoRouter,
 /// centralized Material 3 NIDHARA theme, and 7-language localization.
-class NidharaApp extends ConsumerWidget {
+class NidharaApp extends ConsumerStatefulWidget {
   const NidharaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NidharaApp> createState() => _NidharaAppState();
+}
+
+class _NidharaAppState extends ConsumerState<NidharaApp> {
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(
+      () => ref.read(appSessionProvider.notifier).initialize(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final activeLanguage = ref.watch(languageProvider);
     final router = ref.watch(appRouterProvider);
 

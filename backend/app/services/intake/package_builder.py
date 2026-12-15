@@ -40,6 +40,35 @@ def _to_decimal(val: Any) -> Decimal:
         return Decimal("0")
 
 
+def _normalize_direction(raw_val: Any) -> str:
+    """Normalize bank/invoice/ledger direction tokens into credit | debit | unknown."""
+    s = str(raw_val or "").strip().lower()
+    if s in {"credit", "deposit", "cr", "inflow", "receipt", "sale", "sales", "income", "received"}:
+        return "credit"
+    if s in {"debit", "withdrawal", "dr", "outflow", "payment", "expense", "purchase", "paid"}:
+        return "debit"
+    return "unknown"
+
+
+def _parse_flexible_datetime(raw_val: Any) -> datetime | None:
+    """Parse ISO-8601 or common Indian document date strings into a datetime."""
+    if not raw_val:
+        return None
+    s = str(raw_val).strip()
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        pass
+    for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d-%B-%Y"):
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            continue
+    return None
+
+
 @dataclass(frozen=True)
 class ReadinessEvaluation:
     """Deterministic 5-rule minimum readiness check for Stage A2."""
@@ -389,20 +418,9 @@ class IntakePackageBuilder:
                 rec_id = str(rec.get("record_id") or f"rec_{d.document_id}_interp_{idx}")
                 raw_type = str(rec.get("record_type") or "transaction").lower()
                 rec_type = raw_type if raw_type in {"transaction", "invoice", "order", "receipt"} else "transaction"
-                raw_dir = str(rec.get("direction") or "unknown").lower()
-                direction = raw_dir if raw_dir in {"credit", "debit", "unknown"} else "unknown"
-                tx_dt = None
-                if rec.get("transaction_date"):
-                    raw_dt_str = str(rec["transaction_date"]).strip()
-                    try:
-                        tx_dt = datetime.fromisoformat(raw_dt_str)
-                    except ValueError:
-                        for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%d %b %Y", "%d %B %Y"):
-                            try:
-                                tx_dt = datetime.strptime(raw_dt_str, fmt)
-                                break
-                            except ValueError:
-                                continue
+                raw_dir = rec.get("direction")
+                direction = _normalize_direction(raw_dir)
+                tx_dt = _parse_flexible_datetime(rec.get("transaction_date") or rec.get("date"))
                 financial_records.append(
                     ExtractedFinancialRecord(
                         record_id=rec_id,
@@ -460,7 +478,7 @@ class IntakePackageBuilder:
                         continue
                     seller = str(inv.get("seller_name") or "").strip()
                     buyer = str(inv.get("buyer_name") or "").strip()
-                    inv_dir = str(inv.get("direction") or "").strip().lower()
+                    inv_dir = _normalize_direction(inv.get("direction"))
                     if inv_dir not in {"credit", "debit"}:
                         if str(d.document_category or "").upper() == "PURCHASE_RECORD":
                             inv_dir = "debit"
@@ -470,6 +488,7 @@ class IntakePackageBuilder:
                             inv_dir = "credit"
                         else:
                             inv_dir = "unknown"
+                    inv_dt = _parse_flexible_datetime(inv.get("invoice_date") or inv.get("date"))
                     rec_id = str(inv.get("invoice_id") or f"rec_{d.document_id}_inv_{idx}")
                     emitted_invoice_for_doc = True
                     financial_records.append(
@@ -479,6 +498,7 @@ class IntakePackageBuilder:
                             direction=inv_dir,  # type: ignore[arg-type]
                             amount=amt,
                             currency="INR",
+                            transaction_date=inv_dt,
                             counterparty_name=seller or buyer or None,
                             invoice_number=inv.get("invoice_number"),
                             description=f"Invoice {inv.get('invoice_number') or idx + 1} (pages {inv.get('page_numbers')})",
@@ -504,15 +524,8 @@ class IntakePackageBuilder:
                     rec_id = str(tx.get("record_id") or f"rec_{d.document_id}_{idx}")
                     raw_type = str(tx.get("record_type") or "transaction").lower()
                     rec_type = raw_type if raw_type in {"transaction", "invoice", "order", "receipt"} else "transaction"
-                    raw_dir = str(tx.get("direction") or "unknown").lower()
-                    direction = raw_dir if raw_dir in {"credit", "debit", "unknown"} else "unknown"
-                    tx_dt = None
-                    raw_dt = tx.get("transaction_date") or tx.get("date")
-                    if raw_dt:
-                        try:
-                            tx_dt = datetime.fromisoformat(str(raw_dt))
-                        except ValueError:
-                            tx_dt = None
+                    direction = _normalize_direction(tx.get("direction"))
+                    tx_dt = _parse_flexible_datetime(tx.get("transaction_date") or tx.get("date"))
                     financial_records.append(
                         ExtractedFinancialRecord(
                             record_id=rec_id,

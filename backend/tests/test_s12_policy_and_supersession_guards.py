@@ -48,6 +48,7 @@ class _FakeNeo4jSession:
         return False
 
     def run(self, query: str, **params):
+        query = getattr(query, "text", str(query))
         if "node_id: $node_id" in query and "RETURN properties(n) AS props" in query:
             node = self._nodes.get(params.get("node_id", ""))
             return _FakeNeo4jResult([{"props": node}] if node else [])

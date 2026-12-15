@@ -15,7 +15,6 @@ import '../../../shared/providers/core_providers.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_logo_mark.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
-import '../../../shared/widgets/status_badges.dart';
 import 'widgets/nidhara_numeric_keypad.dart';
 
 /// Screen 04 — Mobile & OTP Authentication with custom NIDHARA numeric keypad
@@ -175,7 +174,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     });
 
     final digits = _phoneController.text.replaceAll(RegExp(r'\D'), '');
-    await ref.read(appSessionProvider.notifier).completeDemoSignIn(digits);
+    await ref.read(appSessionProvider.notifier).completeSignIn(digits);
     if (!mounted) return;
     context.go(AppRoutes.consent);
   }
@@ -208,7 +207,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(color: colors.brandNavy),
                           ),
-                          DemoModePill(label: l10n.demoModeBadge),
                         ],
                       ),
                     ],
@@ -385,7 +383,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           children: <Widget>[
             Expanded(
               child: Text(
-                'Sent to +91 $phoneDigits (Demo OTP: 123456)',
+                'Sent to +91 $phoneDigits',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -419,7 +417,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             },
             decoration: InputDecoration(
               labelText: l10n.enterOtp,
-              hintText: '123456',
+              hintText: '######',
               suffixIcon: IconButton(
                 tooltip: 'Use custom keypad',
                 icon: const Icon(Icons.dialpad_rounded),
@@ -471,7 +469,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     _startResendCooldown();
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Demo OTP 123456 re-displayed.'),
+                        content: Text('Verification code re-sent.'),
                       ),
                     );
                   },

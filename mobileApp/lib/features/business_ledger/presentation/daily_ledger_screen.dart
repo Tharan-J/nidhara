@@ -222,7 +222,15 @@ class _DailyLedgerScreenState extends ConsumerState<DailyLedgerScreen> {
           const SizedBox(height: AppSpacing.lg),
           Text('Recent Entries', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.sm),
-          ...ledger.entries.map((entry) {
+          if (ledger.entries.isEmpty)
+            const EmptyState(
+              title: 'No Ledger Entries Yet',
+              message:
+                  'No daily sales or expenses recorded. Add today’s entry using the form above.',
+              icon: Icons.receipt_long_outlined,
+            )
+          else
+            ...ledger.entries.map((entry) {
             final isSale = entry.type == LedgerEntryType.sale;
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.xs),

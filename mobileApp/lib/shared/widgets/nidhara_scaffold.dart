@@ -91,7 +91,7 @@ class NidharaAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Finalized 4-tab bottom navigation bar: Home, Schemes, Documents, More.
+/// 5-destination bottom navigation bar with central elevated prominent microphone.
 class NidharaBottomNav extends StatelessWidget {
   const NidharaBottomNav({
     super.key,
@@ -107,26 +107,41 @@ class NidharaBottomNav extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.nidharaColors;
 
-    final items = <({IconData icon, IconData activeIcon, String label})>[
+    final items = <({
+      IconData icon,
+      IconData activeIcon,
+      String label,
+      bool isCenterMic,
+    })>[
       (
         icon: Icons.home_outlined,
         activeIcon: Icons.home_rounded,
         label: l10n.navHome,
+        isCenterMic: false,
       ),
       (
         icon: Icons.account_balance_outlined,
         activeIcon: Icons.account_balance_rounded,
         label: l10n.navSchemes,
+        isCenterMic: false,
+      ),
+      (
+        icon: Icons.mic_rounded,
+        activeIcon: Icons.mic_rounded,
+        label: 'Intake Agent',
+        isCenterMic: true,
       ),
       (
         icon: Icons.folder_copy_outlined,
         activeIcon: Icons.folder_copy_rounded,
         label: l10n.navDocuments,
+        isCenterMic: false,
       ),
       (
-        icon: Icons.grid_view_outlined,
-        activeIcon: Icons.grid_view_rounded,
-        label: l10n.navMore,
+        icon: Icons.alt_route_outlined,
+        activeIcon: Icons.alt_route_rounded,
+        label: 'Credit Journey',
+        isCenterMic: false,
       ),
     ];
 
@@ -145,11 +160,50 @@ class NidharaBottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: AppSpacing.bottomNavHeight,
+          height: AppSpacing.bottomNavHeight + 4,
           child: Row(
             children: List<Widget>.generate(items.length, (index) {
               final item = items[index];
               final selected = index == currentIndex;
+
+              if (item.isCenterMic) {
+                return Expanded(
+                  child: Semantics(
+                    selected: selected,
+                    button: true,
+                    label: item.label,
+                    child: InkWell(
+                      onTap: () => onTap(index),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: colors.forestGreen,
+                              shape: BoxShape.circle,
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: colors.forestGreen.withValues(alpha: 0.35),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.mic_rounded,
+                              size: 26,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+
               return Expanded(
                 child: Semantics(
                   selected: selected,
@@ -171,7 +225,7 @@ class NidharaBottomNav extends StatelessWidget {
                               context,
                               AppMotion.smallTransition,
                             ),
-                            width: selected ? 28 : 0,
+                            width: selected ? 24 : 0,
                             height: 3,
                             margin: const EdgeInsets.only(bottom: 4),
                             decoration: BoxDecoration(
@@ -195,7 +249,7 @@ class NidharaBottomNav extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.labelMedium
                                 ?.copyWith(
-                                  fontSize: 12,
+                                  fontSize: 11,
                                   color: selected
                                       ? colors.forestGreen
                                       : colors.secondaryText,

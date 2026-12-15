@@ -245,7 +245,7 @@ class AgentTimelineCard extends StatefulWidget {
     required this.title,
     required this.simulatedLabel,
     required this.languageCode,
-    this.isDemoMode = true,
+    this.isDemoMode = false,
   });
 
   final List<AgentActivityEvent> events;

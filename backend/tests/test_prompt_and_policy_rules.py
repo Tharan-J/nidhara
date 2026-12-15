@@ -56,6 +56,7 @@ class _FakeNeo4jSession:
         return False
 
     def run(self, query, **params):
+        query = getattr(query, "text", str(query))
         if "ref_ids" in params:
             return _FakeNeo4jResult([{"ref_id": rid} for rid in params["ref_ids"]])
         if "count(n)" in query:

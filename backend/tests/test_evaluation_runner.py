@@ -56,7 +56,16 @@ class TestEvaluationRunnerSafety(unittest.TestCase):
         self.assertFalse(gt["economic_events"]["invoice_level_allocation_established"])
 
     def test_live_prerequisites_check(self):
-        res = validate_live_prerequisites(_DummyHealthClient())
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        fake_settings = SimpleNamespace(
+            gemini_api_key="test-key",
+            gemini_api_key_general="test-key",
+            gemini_model="gemini-3.5-flash-lite",
+        )
+        with patch("evaluation.runner.get_settings", return_value=fake_settings):
+            res = validate_live_prerequisites(_DummyHealthClient())
         self.assertEqual(res["gemini_model"], "gemini-3.5-flash-lite")
         self.assertTrue(res["gemini_key_configured"])
         self.assertEqual(res["health"]["postgres"], "ok")
@@ -93,9 +102,9 @@ class TestEvaluationRunnerSafety(unittest.TestCase):
             db.flush()
 
             breakdown = tracker.get_workflow_breakdown("wf_tok")
-            self.assertEqual(breakdown["evidence_agent"], {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120})
-            self.assertEqual(breakdown["verification_agent"], {"prompt_tokens": 300, "completion_tokens": 50, "total_tokens": 350})
-            self.assertEqual(breakdown["overall"], {"prompt_tokens": 400, "completion_tokens": 70, "total_tokens": 470})
+            self.assertEqual(breakdown["evidence_agent"], {"prompt_tokens": 100, "completion_tokens": 20, "cached_tokens": 0, "total_tokens": 120})
+            self.assertEqual(breakdown["verification_agent"], {"prompt_tokens": 300, "completion_tokens": 50, "cached_tokens": 0, "total_tokens": 350})
+            self.assertEqual(breakdown["overall"], {"prompt_tokens": 400, "completion_tokens": 70, "cached_tokens": 0, "total_tokens": 470})
 
 
 if __name__ == "__main__":

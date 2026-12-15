@@ -821,7 +821,7 @@ class TaskCoordinatorService:
         import re
         from app.db.models import BusinessProfileFactRecord
 
-        req_amount = Decimal("100000.00")
+        req_amount = Decimal("0.00")
         req_tenure = 12
         req_purpose = "Working capital / business expansion"
         has_declared_amount = False
@@ -838,7 +838,16 @@ class TaskCoordinatorService:
         )
         for cf in credit_facts:
             val = cf.value_json
-            if cf.field_path == "credit_requirements.loan_amount_requested" and val not in (None, ""):
+            if (
+                cf.field_path
+                in {
+                    "credit_requirements.loan_amount_requested",
+                    "credit_requirements.requested_amount",
+                    "credit_requirements.loan_amount",
+                    "credit_requirements.amount",
+                }
+                and val not in (None, "")
+            ):
                 cleaned = re.sub(r"[^\d.]", "", str(val))
                 if cleaned:
                     try:
@@ -848,7 +857,12 @@ class TaskCoordinatorService:
                             has_declared_amount = True
                     except InvalidOperation:
                         pass
-            elif cf.field_path == "credit_requirements.purpose" and isinstance(val, str) and val.strip():
+            elif (
+                cf.field_path
+                in {"credit_requirements.purpose", "credit_requirements.loan_purpose"}
+                and isinstance(val, str)
+                and val.strip()
+            ):
                 req_purpose = val.strip()
             elif cf.field_path in {"credit_requirements.tenure_months", "credit_requirements.loan_tenure_months"} and val not in (None, ""):
                 digits = re.sub(r"[^\d]", "", str(val))
@@ -870,7 +884,7 @@ class TaskCoordinatorService:
             )
             self.db.add(case)
             self.db.flush()
-        elif has_declared_amount and case.requested_amount == Decimal("100000.00") and req_amount != Decimal("100000.00"):
+        elif has_declared_amount and case.requested_amount != req_amount:
             case.requested_amount = req_amount
             case.loan_purpose = req_purpose
             case.requested_tenure_months = req_tenure

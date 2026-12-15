@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
+import '../../../../core/logging/app_logger.dart';
+
 /// Wraps the `record` package for foreground-only microphone capture.
 ///
-/// Never records continuously in the background and degrades gracefully on
-/// emulators or test harnesses lacking audio hardware.
+/// Records 16 kHz mono PCM WAV (`audio/wav`) to match the backend
+/// `SarvamVoiceAdapter` STT contract (including header-based duration detection).
 class AudioRecorderService {
   AudioRecorderService({AudioRecorder? recorder})
     : _recorder = recorder ?? AudioRecorder();
@@ -16,6 +18,9 @@ class AudioRecorderService {
   StreamSubscription<Amplitude>? _ampSubscription;
   bool _isRecording = false;
 
+  /// MIME type matching the recorded file format.
+  static const String mimeType = 'audio/wav';
+
   bool get isRecording => _isRecording;
 
   Future<bool> startRecording({
@@ -23,14 +28,21 @@ class AudioRecorderService {
   }) async {
     try {
       final hasPerm = await _recorder.hasPermission();
-      if (!hasPerm) return false;
+      if (!hasPerm) {
+        AppLogger.warn('STT', 'Microphone permission not granted.');
+        return false;
+      }
 
       final dir = await getTemporaryDirectory();
       final path =
-          '${dir.path}${Platform.pathSeparator}nidhara_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+          '${dir.path}${Platform.pathSeparator}nidhara_voice_${DateTime.now().millisecondsSinceEpoch}.wav';
 
       await _recorder.start(
-        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000),
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
         path: path,
       );
       _isRecording = true;
@@ -44,7 +56,8 @@ class AudioRecorderService {
             onAmplitude(normalized);
           });
       return true;
-    } catch (_) {
+    } catch (e) {
+      AppLogger.error('STT', 'Failed to start WAV recording: $e');
       _isRecording = false;
       return false;
     }
@@ -57,7 +70,8 @@ class AudioRecorderService {
     _isRecording = false;
     try {
       return await _recorder.stop();
-    } catch (_) {
+    } catch (e) {
+      AppLogger.error('STT', 'Failed to stop recording: $e');
       return null;
     }
   }
@@ -69,8 +83,8 @@ class AudioRecorderService {
       _isRecording = false;
       try {
         await _recorder.cancel();
-      } catch (_) {
-        // Ignore cleanup errors.
+      } catch (e) {
+        AppLogger.warn('STT', 'Error cancelling recording: $e');
       }
     }
   }
@@ -79,8 +93,8 @@ class AudioRecorderService {
     await cancel();
     try {
       await _recorder.dispose();
-    } catch (_) {
-      // Ignore cleanup errors.
+    } catch (e) {
+      AppLogger.warn('STT', 'Error disposing recorder: $e');
     }
   }
 }

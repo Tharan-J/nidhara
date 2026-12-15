@@ -1,14 +1,16 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/app_failure.dart';
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/permissions/permission_service.dart';
 import '../../../../shared/providers/core_providers.dart';
 import '../../../business_ledger/domain/ledger_entry.dart';
 import '../../../business_profile/domain/business_profile.dart';
+import '../../../documents/domain/business_document.dart';
 import '../../../financial_evidence/domain/financial_evidence_models.dart';
-import '../../data/repositories/demo_voice_repository.dart';
 import '../../data/repositories/remote_voice_repository.dart';
 import '../../data/services/audio_playback_service.dart';
 import '../../data/services/audio_recorder_service.dart';
@@ -16,25 +18,24 @@ import '../../domain/entities/voice_session_state.dart';
 import '../../domain/repositories/voice_repository.dart';
 import '../../domain/usecases/voice_action_router.dart';
 
+final remoteVoiceRepositoryProvider = Provider<RemoteVoiceRepository>((ref) {
+  return RemoteVoiceRepository(
+    backendService: ref.watch(nidharaBackendServiceProvider),
+    ensureSession: () =>
+        ref.read(workflowSessionProvider.notifier).ensureSession(),
+  );
+});
+
 final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
-  if (AppConfig.hasLiveBackend) {
-    return RemoteVoiceRepository(apiClient: ref.watch(apiClientProvider));
-  }
-  return const DemoVoiceRepository();
+  return ref.watch(remoteVoiceRepositoryProvider);
 });
 
 final speechRecognitionProvider = Provider<SpeechRecognitionService>((ref) {
-  if (AppConfig.hasLiveBackend) {
-    return RemoteVoiceRepository(apiClient: ref.watch(apiClientProvider));
-  }
-  return const DemoVoiceRepository();
+  return ref.watch(remoteVoiceRepositoryProvider);
 });
 
 final speechSynthesisProvider = Provider<SpeechSynthesisService>((ref) {
-  if (AppConfig.hasLiveBackend) {
-    return RemoteVoiceRepository(apiClient: ref.watch(apiClientProvider));
-  }
-  return const DemoVoiceRepository();
+  return ref.watch(remoteVoiceRepositoryProvider);
 });
 
 final audioRecorderServiceProvider = Provider<AudioRecorderService>((ref) {
@@ -58,6 +59,25 @@ final voiceSessionControllerProvider =
 class VoiceSessionController extends Notifier<VoiceSessionState> {
   static const _router = VoiceActionRouter();
   static const _uuid = Uuid();
+
+  int _requestGeneration = 0;
+  CancelToken? _activeCancelToken;
+
+  bool _isStale(int gen) => !ref.mounted || gen != _requestGeneration;
+
+  CancelToken _beginRequest() {
+    _activeCancelToken?.cancel('Superseded by new voice turn');
+    _requestGeneration++;
+    final token = CancelToken();
+    _activeCancelToken = token;
+    return token;
+  }
+
+  void _cancelActiveRequest() {
+    _requestGeneration++;
+    _activeCancelToken?.cancel('Cancelled by user');
+    _activeCancelToken = null;
+  }
 
   @override
   VoiceSessionState build() {
@@ -138,11 +158,125 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     final path = await recorder.stopRecording();
 
     final lang = ref.read(languageProvider);
+    if (AppConfig.hasLiveBackend) {
+      if (path == null || path.isEmpty) {
+        state = state.copyWith(
+          phase: VoiceSessionPhase.error,
+          errorMessage:
+              'Could not capture recorded audio. Please try speaking again or type.',
+        );
+        return;
+      }
+
+      final cancelToken = _beginRequest();
+      final gen = _requestGeneration;
+
+      state = state.copyWith(
+        phase: VoiceSessionPhase.understanding,
+        clearPendingProposal: true,
+        clearError: true,
+      );
+
+      try {
+        final autoPlay = ref.read(appSessionProvider).autoPlayVoiceResponses;
+        final response = await ref
+            .read(remoteVoiceRepositoryProvider)
+            .sendAudioFileTurn(
+              recordingPath: path,
+              languageCode: lang.code,
+              audioMimeType: AudioRecorderService.mimeType,
+              returnAudio: autoPlay,
+              cancelToken: cancelToken,
+            );
+        if (_isStale(gen)) return;
+
+        final transcriptText = response.transcript ?? '[Voice message]';
+        final userMessage = VoiceMessage(
+          id: _uuid.v4(),
+          role: VoiceSpeakerRole.user,
+          text: transcriptText,
+          timestamp: DateTime.now(),
+          isSimulated: false,
+        );
+
+        state = state.copyWith(
+          messages: <VoiceMessage>[...state.messages, userMessage],
+        );
+
+        await _handleTurnResponse(
+          response,
+          autoPlay: autoPlay,
+          generation: gen,
+        );
+      } on AppFailure catch (failure) {
+        if (_isStale(gen)) return;
+        state = state.copyWith(
+          phase: VoiceSessionPhase.error,
+          errorMessage: failure.message,
+        );
+      } catch (e) {
+        if (_isStale(gen)) return;
+        state = state.copyWith(
+          phase: VoiceSessionPhase.error,
+          errorMessage: 'Voice turn failed: $e',
+        );
+      }
+      return;
+    }
+
     final transcript = await ref
         .read(speechRecognitionProvider)
         .transcribeAudio(recordingPath: path, languageCode: lang.code);
 
+    if (!ref.mounted) return;
     await submitUtterance(transcript);
+  }
+
+  Future<void> _handleTurnResponse(
+    VoiceTurnResponse response, {
+    required bool autoPlay,
+    required int generation,
+  }) async {
+    final validatedProposal = _router.validate(response.proposal);
+
+    if (!response.isSimulated) {
+      await ref.read(businessProfileProvider.notifier).syncFromBackend();
+      if (_isStale(generation)) return;
+    }
+
+    final assistantMsg = VoiceMessage(
+      id: _uuid.v4(),
+      role: VoiceSpeakerRole.assistant,
+      text: response.assistantReply,
+      timestamp: DateTime.now(),
+      proposal: validatedProposal,
+      audioBytes: response.audioBytes,
+      isSimulated: response.isSimulated,
+    );
+
+    final nextPhase = validatedProposal.requiresConfirmation
+        ? VoiceSessionPhase.confirmationRequired
+        : VoiceSessionPhase.speaking;
+
+    state = state.copyWith(
+      phase: nextPhase,
+      messages: <VoiceMessage>[...state.messages, assistantMsg],
+      pendingProposal: validatedProposal.requiresConfirmation
+          ? validatedProposal
+          : null,
+      activeReplayMessageId: nextPhase == VoiceSessionPhase.speaking
+          ? assistantMsg.id
+          : null,
+    );
+
+    if (nextPhase == VoiceSessionPhase.speaking && autoPlay) {
+      await _playReply(assistantMsg);
+    } else if (nextPhase == VoiceSessionPhase.speaking) {
+      state = state.copyWith(
+        phase: VoiceSessionPhase.completed,
+        clearReplayId: true,
+      );
+    }
   }
 
   Future<void> submitUtterance(String utterance) async {
@@ -151,6 +285,8 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
       state = state.copyWith(phase: VoiceSessionPhase.waitingForUserInput);
       return;
     }
+
+    final gen = _requestGeneration;
 
     final userMessage = VoiceMessage(
       id: _uuid.v4(),
@@ -171,8 +307,9 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
       final lang = ref.read(languageProvider);
       final profile = ref.read(businessProfileProvider);
       final evidence = ref.read(financialEvidenceProvider);
+      final autoPlay = ref.read(appSessionProvider).autoPlayVoiceResponses;
 
-      final response = await ref
+      final VoiceTurnResponse response = await ref
           .read(voiceRepositoryProvider)
           .processUtterance(
             utterance: trimmed,
@@ -180,74 +317,79 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
             declaredRevenueInr: profile.declaredMonthlyRevenueInr,
             supportedRevenueInr: evidence.supportedRevenueFloorInr,
           );
+      if (_isStale(gen)) return;
 
-      final validatedProposal = _router.validate(response.proposal);
-
-      final assistantMsg = VoiceMessage(
-        id: _uuid.v4(),
-        role: VoiceSpeakerRole.assistant,
-        text: response.assistantReply,
-        timestamp: DateTime.now(),
-        proposal: validatedProposal,
-        isSimulated: response.isSimulated,
+      await _handleTurnResponse(
+        response,
+        autoPlay: autoPlay,
+        generation: gen,
       );
-
-      final nextPhase = validatedProposal.requiresConfirmation
-          ? VoiceSessionPhase.confirmationRequired
-          : VoiceSessionPhase.speaking;
-
-      state = state.copyWith(
-        phase: nextPhase,
-        messages: <VoiceMessage>[...state.messages, assistantMsg],
-        pendingProposal: validatedProposal.requiresConfirmation
-            ? validatedProposal
-            : null,
-        activeReplayMessageId: nextPhase == VoiceSessionPhase.speaking
-            ? assistantMsg.id
-            : null,
-      );
-
-      if (nextPhase == VoiceSessionPhase.speaking &&
-          ref.read(appSessionProvider).autoPlayVoiceResponses) {
-        await _playReply(assistantMsg);
-      } else if (nextPhase == VoiceSessionPhase.speaking) {
-        state = state.copyWith(
-          phase: VoiceSessionPhase.completed,
-          clearReplayId: true,
-        );
-      }
     } on AppFailure catch (failure) {
+      if (_isStale(gen)) return;
       state = state.copyWith(
         phase: VoiceSessionPhase.error,
         errorMessage: failure.message,
       );
-    } catch (_) {
+    } catch (e, st) {
+      AppLogger.error('VOICE', 'submitUtterance failed: $e $st');
+      if (_isStale(gen)) return;
       state = state.copyWith(
         phase: VoiceSessionPhase.error,
-        errorMessage:
-            'Could not process voice request. Please try again or type.',
+        errorMessage: 'Could not process voice request: $e',
       );
     }
   }
 
   Future<void> _playReply(VoiceMessage message) async {
-    final lang = ref.read(languageProvider);
-    final bytes = await ref
-        .read(speechSynthesisProvider)
-        .synthesizeSpeech(text: message.text, languageCode: lang.code);
-    await ref
-        .read(audioPlaybackServiceProvider)
-        .playBytesOrSimulate(
-          audioBytes: bytes,
-          onComplete: () {
-            if (state.phase == VoiceSessionPhase.speaking) {
-              state = state.copyWith(
-                phase: VoiceSessionPhase.completed,
-                clearReplayId: true,
-              );
-            }
-          },
+    final playback = ref.read(audioPlaybackServiceProvider);
+
+    if (!message.isSimulated) {
+      final bytes = message.audioBytes;
+      if (bytes == null || bytes.isEmpty) {
+        state = state.copyWith(
+          phase: VoiceSessionPhase.error,
+          clearReplayId: true,
+          errorMessage: 'Backend did not return TTS audio for this reply.',
         );
+        return;
+      }
+
+      await playback.playBytes(
+        audioBytes: bytes,
+        onComplete: () {
+          if (!ref.mounted) return;
+          if (state.phase == VoiceSessionPhase.speaking) {
+            state = state.copyWith(
+              phase: VoiceSessionPhase.completed,
+              clearReplayId: true,
+            );
+          }
+        },
+        onError: (error) {
+          if (!ref.mounted) return;
+          if (state.phase == VoiceSessionPhase.speaking) {
+            state = state.copyWith(
+              phase: VoiceSessionPhase.error,
+              clearReplayId: true,
+              errorMessage: 'Could not play TTS audio: $error',
+            );
+          }
+        },
+      );
+      return;
+    }
+
+    await playback.simulatePlayback(
+      onComplete: () {
+        if (!ref.mounted) return;
+        if (state.phase == VoiceSessionPhase.speaking) {
+          state = state.copyWith(
+            phase: VoiceSessionPhase.completed,
+            clearReplayId: true,
+          );
+        }
+      },
+    );
   }
 
   Future<void> replayMessage(VoiceMessage message) async {
@@ -301,6 +443,7 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
   }
 
   void cancelPendingOrActive() {
+    _cancelActiveRequest();
     ref.read(audioRecorderServiceProvider).cancel();
     ref.read(audioPlaybackServiceProvider).stop();
     state = state.copyWith(
@@ -312,6 +455,73 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
 
   void toggleTextInput(bool visible) {
     state = state.copyWith(isTextInputVisible: visible);
+  }
+
+  void addAttachments(List<PendingAttachmentItem> items) {
+    state = state.copyWith(
+      attachments: <PendingAttachmentItem>[...state.attachments, ...items],
+    );
+  }
+
+  void removeAttachment(String id) {
+    state = state.copyWith(
+      attachments: state.attachments.where((a) => a.id != id).toList(),
+    );
+  }
+
+  Future<void> uploadAttachments() async {
+    final pending = state.attachments.where((a) => a.status == AttachmentStatus.pending || a.status == AttachmentStatus.error).toList();
+    if (pending.isEmpty) return;
+
+    final sessionId = await ref.read(workflowSessionProvider.notifier).ensureSession();
+    if (sessionId == null || sessionId.isEmpty) return;
+
+    for (final item in pending) {
+      state = state.copyWith(
+        attachments: state.attachments.map((a) {
+          return a.id == item.id ? a.copyWith(status: AttachmentStatus.uploading, progress: 0.1) : a;
+        }).toList(),
+      );
+
+      try {
+        final backendService = ref.read(nidharaBackendServiceProvider);
+        await backendService.uploadDocument(
+          sessionId: sessionId,
+          filename: item.filename,
+          bytes: item.bytes,
+          uploadSource: 'VOICE_ASSISTANT_ATTACHMENT',
+          onSendProgress: (sent, total) {
+            if (total <= 0) return;
+            final prog = (sent / total).clamp(0.0, 1.0);
+            state = state.copyWith(
+              attachments: state.attachments.map((a) {
+                return a.id == item.id ? a.copyWith(progress: prog) : a;
+              }).toList(),
+            );
+          },
+        );
+
+        state = state.copyWith(
+          attachments: state.attachments.map((a) {
+            return a.id == item.id ? a.copyWith(status: AttachmentStatus.uploaded, progress: 1.0) : a;
+          }).toList(),
+        );
+
+        ref.read(documentVaultProvider.notifier).syncFromBackend();
+      } on AppFailure catch (e) {
+        state = state.copyWith(
+          attachments: state.attachments.map((a) {
+            return a.id == item.id ? a.copyWith(status: AttachmentStatus.error, errorMessage: e.message) : a;
+          }).toList(),
+        );
+      } catch (e) {
+        state = state.copyWith(
+          attachments: state.attachments.map((a) {
+            return a.id == item.id ? a.copyWith(status: AttachmentStatus.error, errorMessage: 'Upload failed: $e') : a;
+          }).toList(),
+        );
+      }
+    }
   }
 
   void resetToIdle() {

@@ -268,7 +268,7 @@ class DemoVoiceRepository
       return VoiceTurnResponse(
         assistantReply: isTamil
             ? 'நிச்சயம் உதவுகிறேன். நிதாரா நேரடியாக கடன் வழங்காது; ஆனால் வங்கிக் கடனுக்குத் தேவையான உங்கள் தொழில் ஆதாரங்களைத் தயார் செய்யும். முதலில் உங்கள் ₹1,50,000 இயந்திரத் தேவையையும் விவரங்களையும் சரிபார்ப்போம்.'
-            : 'I can help you prepare for a business loan. NIDHARA does not issue loans directly — we organize your sales, bills, and bank proof. Let us check your Sri Lakshmi Tailoring profile and funding goal.',
+            : 'I can help you prepare for a business loan. NIDHARA does not issue loans directly — we organize your sales, bills, and bank proof. Let us check your business profile and funding goal.',
         proposal: const VoiceActionProposal(
           type: VoiceActionType.collectProfile,
           titleEn: 'Review Business Profile',

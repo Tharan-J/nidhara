@@ -386,33 +386,89 @@ def _build_data_driven_fallback(ctx: LenderNarrativeContext, pack: LanguagePack)
     is_neg_margin = ctx.gross_profit_numeric is not None and ctx.gross_profit_numeric < 0
 
     if lang == "en":
-        exec_pts = [
-            f"1. Applicant & Business Introduction: {ctx.applicant_name} operates {ctx.business_name}, a {ctx.business_category} enterprise in {ctx.location}.",
-            f"2. Business Activity & Continuity: The enterprise shows {ctx.operating_months} months of banking and trade continuity ({ctx.period_span}), offering {ctx.products_services}.",
-            f"3. Documented Sales & Orders: {ctx.sales_invoices_count} sales invoices totaling {ctx.accrual_revenue_display} are documented.{orders_phrase_en}",
-            f"4. Suppliers & Resources: The business works with {ctx.suppliers_count} suppliers{supps}.{inv_phrase_en}",
-            f"5. Financial Performance: Bank-linked operating inflows are {ctx.cash_inflows_display}, alongside {ctx.unattributed_credits_display} in bank credits without invoice-level attribution. Documented sales ({ctx.accrual_revenue_display}) against accrual COGS ({ctx.cogs_display}) yield {ctx.gross_profit_display} ({ctx.gross_margin_pct}% margin).",
-            f"6. Existing Obligations: Owner-reported monthly debt service is {ctx.existing_monthly_debt_display}/month ({debt_desc_en}).{rp_phrase_en}",
-            f"7. Proposed Financing: The requested {ctx.requested_amount_display} facility over {ctx.requested_tenure_months} months carries an indicative EMI of {ctx.proposed_emi_display}/month (total indicative monthly obligations: {ctx.total_indicative_obligations_display}/month).",
-            f"8. Additional Information Needed: Complete cash-flow and repayment coverage appraisal requires: {missing_loc}.",
-        ]
+        def _is_avail(val: str) -> bool:
+            v = (val or "").strip().lower()
+            return bool(v) and v not in {"not calculable", "not available", "not established", "n/a", "unknown"}
+
+        biz_label = ctx.business_name or "The enterprise"
+        loc_phrase = f" in {ctx.location}" if _is_avail(ctx.location) else ""
+        cat_phrase = f", a {ctx.business_category} enterprise" if _is_avail(ctx.business_category) else ""
+        exec_pts: list[str] = []
+        if ctx.applicant_name and ctx.business_name:
+            exec_pts.append(f"Applicant & Business: {ctx.applicant_name} operates {ctx.business_name}{cat_phrase}{loc_phrase}.")
+        elif ctx.business_name:
+            exec_pts.append(f"Business Overview: {ctx.business_name}{cat_phrase}{loc_phrase}.")
+        if ctx.operating_months > 0:
+            exec_pts.append(f"Operating Continuity: The enterprise shows {ctx.operating_months} months of observed activity ({ctx.period_span}).")
+        if ctx.sales_invoices_count > 0 and _is_avail(ctx.accrual_revenue_display):
+            exec_pts.append(f"Documented Sales: {ctx.sales_invoices_count} sales invoices totaling {ctx.accrual_revenue_display} are documented.{orders_phrase_en}")
+        if _is_avail(ctx.cash_inflows_display):
+            exec_pts.append(f"Bank-Derived Cash Inflows: Observed operating cash inflows total {ctx.cash_inflows_display}.")
+        if _is_avail(ctx.gross_profit_display):
+            margin_part = f" ({ctx.gross_margin_pct}% margin)" if _is_avail(ctx.gross_margin_pct) else ""
+            exec_pts.append(f"Gross Position: Accrual gross profit is {ctx.gross_profit_display}{margin_part}.")
+        if _is_avail(ctx.existing_monthly_debt_display):
+            exec_pts.append(f"Existing Obligations: Monthly debt service is {ctx.existing_monthly_debt_display}/month ({debt_desc_en}).{rp_phrase_en}")
+        if _is_avail(ctx.requested_amount_display) and ctx.requested_amount_display != "₹0":
+            exec_pts.append(f"Proposed Financing: Requested facility of {ctx.requested_amount_display} over {ctx.requested_tenure_months} months (indicative EMI: {ctx.proposed_emi_display}/month).")
+        while len(exec_pts) < 3:
+            exec_pts.append("Assessment Summary: Findings below reflect only verified and owner-declared records currently available.")
+
+        app_note = (
+            f"{ctx.applicant_name} is the proprietor of {biz_label}{loc_phrase}."
+            if ctx.applicant_name
+            else "Applicant details reflect information currently established in the record."
+        )
+        biz_note = (
+            f"{biz_label} operates{loc_phrase}"
+            + (f" in {ctx.business_category}" if _is_avail(ctx.business_category) else "")
+            + (f" ({ctx.products_services})" if _is_avail(ctx.products_services) else "")
+            + "."
+        )
+        ops_note = (
+            f"{biz_label} shows {ctx.operating_months} observed months ({ctx.period_span})."
+            if ctx.operating_months > 0
+            else "Operational details below reflect currently available records."
+        )
+        cf_note = (
+            f"Bank-linked operating inflows total {ctx.cash_inflows_display}."
+            if _is_avail(ctx.cash_inflows_display)
+            else "Cash-flow indicators below reflect currently available records."
+        )
+        overall_sum = (
+            f"{biz_label} is an enterprise{loc_phrase}"
+            + (f" with {ctx.operating_months} months of observed continuity" if ctx.operating_months > 0 else "")
+            + "."
+        )
+        fin_parts: list[str] = []
+        if _is_avail(ctx.cash_inflows_display):
+            fin_parts.append(f"{ctx.cash_inflows_display} in bank-linked inflows")
+        if _is_avail(ctx.gross_profit_display):
+            fin_parts.append(f"{ctx.gross_profit_display} in accrual gross position")
+        if _is_avail(ctx.existing_monthly_debt_display):
+            fin_parts.append(f"{ctx.existing_monthly_debt_display}/month in reported debt service")
+        overall_fin = (
+            f"Available records establish {', '.join(fin_parts)}."
+            if fin_parts
+            else "Financial indicators are presented where supporting records are available."
+        )
         return LenderNarrativeOutput(
-            executive_summary_points=exec_pts,
-            applicant_profile_note=f"{ctx.applicant_name} is the proprietor of {ctx.business_name} in {ctx.location}, with identity and ownership details documented as shown below.",
-            business_profile_note=f"{ctx.business_name} is engaged in {ctx.business_category} ({ctx.products_services}) in {ctx.location} with {ctx.operating_months} months of observed banking activity.",
-            operations_narrative=f"{ctx.business_name} operates continuously across {ctx.operating_months} observed months ({ctx.period_span}), procuring inputs from {ctx.suppliers_count} suppliers{supps} and delivering {ctx.products_services}.",
-            revenue_narrative="Recorded revenue is evaluated separately across documented sales invoices, bank-linked operating cash inflows, and remaining bank credits. Pending orders and unattributed credits are excluded from completed business revenue.",
-            profitability_narrative="Accrual profitability reflects documented sales invoices against cost of goods sold derived from owner-reported inventory and documented supplier purchases.",
-            cashflow_narrative=f"Bank-linked operating inflows total {ctx.cash_inflows_display}, while proposed EMI is {ctx.proposed_emi_display}/month alongside existing monthly obligations of {ctx.existing_monthly_debt_display}/month.",
-            assets_liabilities_scheme_narrative="Reported inventory, equipment status, existing credit obligations, and indicative government scheme alignment are summarized below based on persisted records.",
-            overall_business_summary=f"{ctx.business_name} is an active {ctx.business_category} enterprise in {ctx.location} with {ctx.operating_months} months of banking continuity, {ctx.suppliers_count} suppliers, and {ctx.accrual_revenue_display} in documented sales invoices.",
-            overall_financial_position=f"Available records establish {ctx.cash_inflows_display} in bank-linked inflows, {ctx.gross_profit_display} in accrual gross position, {ctx.unattributed_credits_display} in unattributed bank credits, and {ctx.existing_monthly_debt_display}/month in reported debt service. Operating cash surplus and DSCR require complete channel and expense records.",
-            recommended_additional_info=f"To complete a full repayment-capacity appraisal prior to sanction, the lender may request: {missing_loc}.",
+            executive_summary_points=exec_pts[:10],
+            applicant_profile_note=app_note,
+            business_profile_note=biz_note,
+            operations_narrative=ops_note,
+            revenue_narrative="Recorded revenue distinguishes bank-derived inflows, invoice-backed sales, and owner-declared estimates.",
+            profitability_narrative="Profitability figures reflect available documented revenue, purchases, and owner-declared expenses.",
+            cashflow_narrative=cf_note,
+            assets_liabilities_scheme_narrative="Reported assets, liabilities, and applicable schemes are summarized below.",
+            overall_business_summary=overall_sum,
+            overall_financial_position=overall_fin,
+            recommended_additional_info="Pending assessment items are summarized at the end of this report.",
             orders_chart_interpretation=f"Fulfilled orders account for {ctx.fulfilled_orders_pct}% of documented order value; in-progress orders are excluded from completed sales revenue." if ctx.orders_count > 0 else "",
             monthly_sales_chart_interpretation=f"Observed monthly receipts averaged {ctx.avg_monthly_inflow_display}/month across {ctx.observed_months_count} months, peaking in {ctx.highest_month_label} ({ctx.highest_month_display}) with a low in {ctx.lowest_month_label} ({ctx.lowest_month_display})." if ctx.observed_months_count > 0 else "",
-            revenue_comp_chart_interpretation="Bank credits lacking invoice-level attribution and pending orders are separated from recognized operating revenue to prevent double-counting.",
+            revenue_comp_chart_interpretation="Revenue components are separated by provenance to prevent double-counting.",
             profitability_chart_interpretation=pack.t("ch_prof_interp") if is_neg_margin else pack.t("ch_prof_interp_pos"),
-            obligations_chart_interpretation=f"Combined indicative monthly debt obligations total {ctx.total_indicative_obligations_display}/month.",
+            obligations_chart_interpretation=f"Combined indicative monthly debt obligations total {ctx.total_indicative_obligations_display}/month." if _is_avail(ctx.total_indicative_obligations_display) else "",
         )
 
     # Regional-language data-driven fallback using localized templates without business-specific assumptions

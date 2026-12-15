@@ -14,7 +14,6 @@ import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
-import '../../consent/domain/consent_state.dart';
 
 /// Screen 02 — Native-Script Language Selection.
 class LanguageSelectionScreen extends ConsumerStatefulWidget {
@@ -50,18 +49,20 @@ class _LanguageSelectionScreenState
   Future<void> _continue() async {
     await ref.read(appSessionProvider.notifier).markLanguageSelected();
     if (!mounted) return;
-    if (widget.isFromSettings) {
+    if (context.canPop()) {
       context.pop();
     } else {
-      context.go(AppRoutes.onboarding);
+      final session = ref.read(appSessionProvider);
+      if (!session.onboardingCompleted) {
+        context.go(AppRoutes.onboarding);
+      } else if (!session.signedIn) {
+        context.go(AppRoutes.auth);
+      } else if (!session.consentCompleted) {
+        context.go(AppRoutes.consent);
+      } else {
+        context.go(AppRoutes.home);
+      }
     }
-  }
-
-  Future<void> _launchTamilDemo() async {
-    await ref.read(consentProvider.notifier).grantDemoConsents();
-    await ref.read(appSessionProvider.notifier).enterInstantDemoSession();
-    if (!mounted) return;
-    context.go(AppRoutes.home);
   }
 
   @override
@@ -191,40 +192,6 @@ class _LanguageSelectionScreenState
                     ),
                   );
                 }),
-                if (!widget.isFromSettings) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xs),
-                  NidharaCard(
-                    backgroundColor: colors.subtleMintSurface,
-                    onTap: _launchTamilDemo,
-                    child: Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.play_circle_fill_rounded,
-                          color: colors.sunriseOrange,
-                          size: 32,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'Try Instant Hackathon Demo (தமிழ்)',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Explore Sri Lakshmi Tailoring directly with pre-filled sample data.',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),

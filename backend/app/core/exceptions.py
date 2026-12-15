@@ -72,6 +72,17 @@ class VoiceProviderError(NidharaError):
 class DocumentExtractionError(NidharaError):
     """Raised when document OCR or structured extraction fails."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = True,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.status_code = status_code
+
 
 class DocumentStorageError(NidharaError):
     """Raised when document validation or storage operations fail."""

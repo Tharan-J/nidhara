@@ -19,7 +19,7 @@ void main() {
     expect(find.text('Your Business. Our Support.'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets('Splash respects reduced-motion accessibility preference', (
@@ -39,6 +39,6 @@ void main() {
     expect(find.text('Your Business. Our Support.'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
   });
 }

@@ -22,6 +22,11 @@ def _year_month(date_str: Any) -> str | None:
     s = str(date_str).strip()
     if len(s) >= 7 and s[4] == "-":
         return s[:7]
+    # Handle DD-MM-YYYY or DD/MM/YYYY if raw date string reached graph
+    for sep in ("-", "/"):
+        parts = s.split("T")[0].split(sep)
+        if len(parts) == 3 and len(parts[2]) == 4 and parts[2].isdigit() and parts[1].isdigit():
+            return f"{parts[2]}-{parts[1].zfill(2)}"
     return None
 
 

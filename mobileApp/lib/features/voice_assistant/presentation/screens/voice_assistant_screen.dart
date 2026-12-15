@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +16,6 @@ import '../../../../shared/widgets/motion_widgets.dart';
 import '../../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../../shared/widgets/nidhara_logo_mark.dart';
 import '../../../../shared/widgets/nidhara_scaffold.dart';
-import '../../../../shared/widgets/status_badges.dart';
 import '../../../../shared/widgets/voice_widgets.dart';
 import '../../domain/entities/voice_session_state.dart';
 import '../controllers/voice_session_controller.dart';
@@ -32,6 +32,43 @@ class VoiceAssistantScreen extends ConsumerStatefulWidget {
 class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
+  Future<void> _pickMultiFileAttachments() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const <String>['pdf', 'jpg', 'jpeg', 'png'],
+      );
+      if (files.isNotEmpty) {
+        final items = <PendingAttachmentItem>[];
+        for (final file in files) {
+          final bytes = await file.readAsBytes();
+          items.add(
+            PendingAttachmentItem(
+              id: 'att-${DateTime.now().microsecondsSinceEpoch}-${file.name}',
+              filename: file.name,
+              bytes: bytes,
+              sizeBytes: bytes.length,
+              extension: file.name.contains('.')
+                  ? file.name.split('.').last
+                  : 'file',
+              localPath: file.path,
+            ),
+          );
+        }
+        if (items.isNotEmpty) {
+          final ctrl = ref.read(voiceSessionControllerProvider.notifier);
+          ctrl.addAttachments(items);
+          await ctrl.uploadAttachments();
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not select files: $e')),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -123,7 +160,6 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     final lang = ref.watch(languageProvider);
     final sessionState = ref.watch(voiceSessionControllerProvider);
     final controller = ref.read(voiceSessionControllerProvider.notifier);
-    final isDemo = ref.watch(appSessionProvider).isDemoMode;
 
     ref.listen<VoiceSessionState>(voiceSessionControllerProvider, (prev, next) {
       if (prev?.messages.length != next.messages.length) {
@@ -215,14 +251,6 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                         ),
                     ],
                   ),
-                  if (isDemo) ...<Widget>[
-                    const SizedBox(height: 8),
-                    StatusChip(
-                      label: l10n.voiceDemoBanner,
-                      tone: StatusTone.inProgress,
-                      icon: Icons.science_outlined,
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -315,23 +343,126 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
             ),
           ),
 
-          // Quick Sample Voice Chips for Demo / Low-Literacy Shortcut
+          // Attachment Tray (Multi-file Previews & Upload Progress)
+          if (sessionState.attachments.isNotEmpty)
+            Container(
+              height: 58,
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: sessionState.attachments.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final item = sessionState.attachments[index];
+                  final isPdf = item.extension.toLowerCase() == 'pdf';
+                  final sizeKb = (item.sizeBytes / 1024).round();
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.whiteCard,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: colors.cardBorder),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          isPdf
+                              ? Icons.picture_as_pdf_rounded
+                              : Icons.image_rounded,
+                          color: colors.forestGreen,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 6),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            SizedBox(
+                              width: 110,
+                              child: Text(
+                                item.filename,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelMedium,
+                              ),
+                            ),
+                            Row(
+                              children: <Widget>[
+                                Text(
+                                  '${sizeKb}KB',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                const SizedBox(width: 4),
+                                if (item.status == AttachmentStatus.uploading)
+                                  SizedBox(
+                                    width: 32,
+                                    child: LinearProgressIndicator(
+                                      value: item.progress,
+                                      minHeight: 3,
+                                      color: colors.forestGreen,
+                                    ),
+                                  )
+                                else if (item.status ==
+                                    AttachmentStatus.uploaded)
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 14,
+                                    color: colors.forestGreen,
+                                  )
+                                else if (item.status == AttachmentStatus.error)
+                                  Icon(
+                                    Icons.error_outline_rounded,
+                                    size: 14,
+                                    color: colors.inProgressText,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () => controller.removeAttachment(item.id),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+
+          // Quick Prompts + Attachment CTA
           SizedBox(
-            height: 46,
-            child: ListView.separated(
+            height: 44,
+            child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: quickPrompts.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final prompt = quickPrompts[index];
-                return ActionChip(
-                  backgroundColor: colors.whiteCard,
-                  side: BorderSide(color: colors.cardBorder),
-                  label: Text(prompt),
-                  onPressed: () => controller.submitUtterance(prompt),
-                );
-              },
+              children: <Widget>[
+                ActionChip(
+                  avatar: const Icon(Icons.add_a_photo_outlined, size: 16),
+                  backgroundColor: colors.subtleMintSurface,
+                  side: BorderSide(color: colors.forestGreen.withValues(alpha: 0.3)),
+                  label: const Text('+ Attach Documents (PDF/Images)'),
+                  onPressed: _pickMultiFileAttachments,
+                ),
+                const SizedBox(width: 8),
+                ...quickPrompts.map(
+                  (prompt) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      backgroundColor: colors.whiteCard,
+                      side: BorderSide(color: colors.cardBorder),
+                      label: Text(prompt),
+                      onPressed: () => controller.submitUtterance(prompt),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 8),
@@ -342,6 +473,13 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Row(
                 children: <Widget>[
+                  IconButton(
+                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    tooltip: 'Attach documents',
+                    color: colors.forestGreen,
+                    onPressed: _pickMultiFileAttachments,
+                  ),
+                  const SizedBox(width: 4),
                   Expanded(
                     child: TextField(
                       controller: _textController,
@@ -404,8 +542,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                     ),
                     VoiceRipple(
                       isActive: isListening,
-                      size: 144,
-                      micDiameter: 68,
+                      size: 112,
+                      micDiameter: 56,
                       color: isListening
                           ? colors.sunriseOrange
                           : colors.forestGreen,

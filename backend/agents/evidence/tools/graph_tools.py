@@ -348,6 +348,49 @@ def _materialize_intake_records(
     docs_materialized = 0
     records_materialized = 0
 
+    # Ensure Business and Owner Person nodes are always materialized on this graph_version
+    bp = ctx.intake.business_profile
+    bp_refs = [r.model_dump(mode="json") for r in (bp.source_references or [])]
+    ctx.graph_repo.create_node(
+        business_id=ctx.business_id,
+        graph_version=args.graph_version,
+        node_type="Business",
+        stable_node_id=bp.business_id,
+        properties={
+            "trade_name": bp.trade_name,
+            "legal_name": bp.legal_name,
+            "owner_name": bp.owner_name,
+            "business_type": bp.business_type,
+            "industry": bp.industry,
+            "location": bp.location,
+            "registration_numbers": bp.registration_numbers,
+            "declared_attributes": bp.declared_attributes,
+        },
+        source_references=bp_refs,
+        evidence_classification=EvidenceClassification.T4,
+        construction_provenance="evidence_agent_materializer",
+    )
+    counts_by_type["Business"] = 1
+
+    for ent in ctx.intake.entities:
+        if ent.entity_type == "Person":
+            ctx.graph_repo.create_node(
+                business_id=ctx.business_id,
+                graph_version=args.graph_version,
+                node_type="Person",
+                stable_node_id=ent.entity_id,
+                properties={
+                    "name": ent.name,
+                    "role": ent.role or "OWNER",
+                    "phone": ent.phone,
+                    "email": ent.email,
+                },
+                source_references=[r.model_dump(mode="json") for r in (ent.source_references or [])],
+                evidence_classification=EvidenceClassification.T4,
+                construction_provenance="evidence_agent_materializer",
+            )
+            counts_by_type["Person"] = counts_by_type.get("Person", 0) + 1
+
     for doc in ctx.intake.extracted_documents:
         try:
             ref = SourceReference(

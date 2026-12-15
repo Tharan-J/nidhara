@@ -136,5 +136,7 @@ class LenderReportModel(BaseModel):
     overall_business_summary: str = ""
     overall_financial_position: str = ""
     recommended_additional_info: str = ""
+    pending_information_items: list[str] = Field(default_factory=list)
+    pending_information_paragraph: str = ""
     language: str = "en"
     metadata_internal: dict[str, Any] = Field(default_factory=dict, exclude=True)

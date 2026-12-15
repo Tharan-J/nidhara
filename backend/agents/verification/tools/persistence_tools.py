@@ -12,7 +12,11 @@ from agents.verification.tools.registry import (
 )
 from agents.evidence.tools.registry import ToolPermission
 from app.core.exceptions import BusinessScopeViolationError, ToolExecutionError
-from app.db.models import ClarificationRequestRecord, InvestigationFindingRecord
+from app.db.models import (
+    ClarificationRequestRecord,
+    InvestigationFindingRecord,
+    InvestigationTaskRecord,
+)
 from app.schemas.verification import (
     ConflictResolutionStatus,
     ConflictType,
@@ -662,10 +666,46 @@ def _supersede_pre_clarification_findings(
         )
 
 
+def _normalize_optional_id(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _ensure_entity_exists(
+    ctx: VerificationToolContext,
+    *,
+    model: type[InvestigationTaskRecord] | type[InvestigationFindingRecord],
+    id_column: Any,
+    value: str,
+    field_name: str,
+    hint: str,
+) -> None:
+    db = getattr(ctx.audit_service, "db", None)
+    if db is None:
+        return
+    exists = db.execute(
+        select(model.id).where(id_column == value, model.business_id == ctx.business_id)
+    ).first()
+    if exists is None:
+        raise ToolExecutionError(
+            f"Invalid {field_name} '{value}': not found for business '{ctx.business_id}'. {hint}"
+        )
+
+
 def _record_investigation_finding(
     ctx: VerificationToolContext, args: RecordInvestigationFindingInput
 ) -> dict[str, Any]:
     _assert_business(ctx, args.business_id)
+    _ensure_entity_exists(
+        ctx,
+        model=InvestigationTaskRecord,
+        id_column=InvestigationTaskRecord.task_id,
+        value=args.investigation_task_id,
+        field_name="investigation_task_id",
+        hint="Pass a valid task_id created by create_investigation_task.",
+    )
     cleaned_refs = list(
         dict.fromkeys(r.strip() for r in args.supporting_evidence_references if r and r.strip())
     )
@@ -783,6 +823,26 @@ def _record_investigation_decision(
     ctx: VerificationToolContext, args: RecordInvestigationDecisionInput
 ) -> dict[str, Any]:
     _assert_business(ctx, args.business_id)
+    clean_task_id = _normalize_optional_id(args.task_id)
+    clean_finding_id = _normalize_optional_id(args.finding_id)
+    if clean_task_id is not None:
+        _ensure_entity_exists(
+            ctx,
+            model=InvestigationTaskRecord,
+            id_column=InvestigationTaskRecord.task_id,
+            value=clean_task_id,
+            field_name="task_id",
+            hint="Pass a valid task_id from investigation_tasks or omit task_id.",
+        )
+    if clean_finding_id is not None:
+        _ensure_entity_exists(
+            ctx,
+            model=InvestigationFindingRecord,
+            id_column=InvestigationFindingRecord.finding_id,
+            value=clean_finding_id,
+            field_name="finding_id",
+            hint="Pass a valid finding_id returned by record_investigation_finding (not a task_id), or omit finding_id.",
+        )
     dec = ctx.audit_service.record_decision(
         verification_id=ctx.verification_id,
         workflow_id=ctx.workflow_id,
@@ -794,8 +854,8 @@ def _record_investigation_decision(
         alternatives_considered=args.alternatives_considered,
         resulting_action=args.resulting_action,
         graph_version=args.graph_version,
-        task_id=args.task_id,
-        finding_id=args.finding_id,
+        task_id=clean_task_id,
+        finding_id=clean_finding_id,
     )
     if args.decision_type == InvestigationAction.ESCALATE_REVIEW:
         ctx.escalated_for_review = True
@@ -811,6 +871,22 @@ def _create_cross_investigation_conflict(
     ctx: VerificationToolContext, args: CreateCrossInvestigationConflictInput
 ) -> dict[str, Any]:
     _assert_business(ctx, args.business_id)
+    _ensure_entity_exists(
+        ctx,
+        model=InvestigationFindingRecord,
+        id_column=InvestigationFindingRecord.finding_id,
+        value=args.finding_a_id,
+        field_name="finding_a_id",
+        hint="Pass a valid finding_id returned by record_investigation_finding.",
+    )
+    _ensure_entity_exists(
+        ctx,
+        model=InvestigationFindingRecord,
+        id_column=InvestigationFindingRecord.finding_id,
+        value=args.finding_b_id,
+        field_name="finding_b_id",
+        hint="Pass a valid finding_id returned by record_investigation_finding.",
+    )
     conflict = ctx.audit_service.create_conflict(
         verification_id=ctx.verification_id,
         workflow_id=ctx.workflow_id,

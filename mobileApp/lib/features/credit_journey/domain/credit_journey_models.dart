@@ -125,9 +125,12 @@ CreditJourneySummary computeCreditJourney({
       actionLabelEn: 'Open documents',
       actionLabelTa: 'ஆவணங்களைத் திற',
       targetRoute: '/documents',
-      aiNextStepEn:
-          'Add 1 machine quotation or confirm School Uniform Bill #104.',
-      aiNextStepTa: 'பள்ளி சீருடை பில் #104 விவரத்தை உறுதிப்படுத்தவும்.',
+      aiNextStepEn: processedDocumentCount > 0
+          ? '$processedDocumentCount document(s) uploaded and ready for review.'
+          : 'Upload bank statements, invoices, or supplier bills.',
+      aiNextStepTa: processedDocumentCount > 0
+          ? '$processedDocumentCount ஆவணங்கள் பதிவேற்றப்பட்டன.'
+          : 'வங்கி அறிக்கைகள், பில்களை பதிவேற்றவும்.',
     ),
     JourneyStage(
       stepNumber: 3,
@@ -142,23 +145,23 @@ CreditJourneySummary computeCreditJourney({
       actionLabelTa: 'ஆதாரங்களைப் பார்',
       targetRoute: '/evidence',
       aiNextStepEn:
-          '1 related-party credit (₹6,000) needs a quick clarification note.',
-      aiNextStepTa: '₹6,000 குடும்பப் பரிமாற்றத்திற்கு ஒரு சிறு விளக்கம் தேவை.',
+          'Verification checks connect orders, UPI receipts, and document evidence.',
+      aiNextStepTa: 'சரிபார்ப்பு சோதனைகள் ஆர்டர்கள், UPI மற்றும் ஆவணங்களை இணைக்கின்றன.',
     ),
     JourneyStage(
       stepNumber: 4,
       titleEn: 'Income supported by records',
       titleTa: 'ஆதாரபூர்வ வருமான மதிப்பீடு',
       descriptionEn:
-          'Deterministic calculation of ₹25,000 proven monthly revenue floor.',
+          'Deterministic calculation of supported monthly revenue floor.',
       descriptionTa:
-          'ஆதாரங்களின் அடிப்படையில் ₹25,000 மாத வருமான அடிப்படைக் கணக்கீடு.',
+          'ஆதாரங்களின் அடிப்படையில் மாத வருமான அடிப்படைக் கணக்கீடு.',
       status: stage4Status,
       actionLabelEn: 'View proof',
       actionLabelTa: 'கணக்கீட்டைப் பார்',
       targetRoute: '/evidence/income-floor',
-      aiNextStepEn: 'Calculation v2.4.0-det ready with full source references.',
-      aiNextStepTa: 'கணக்கீடு v2.4.0-det முழு ஆதாரங்களுடன் தயார்.',
+      aiNextStepEn: 'Deterministic calculation engine ready with full source references.',
+      aiNextStepTa: 'கணக்கீடு என்ஜின் முழு ஆதாரங்களுடன் தயார்.',
     ),
     JourneyStage(
       stepNumber: 5,

@@ -75,7 +75,7 @@ class Stage2AppraisalDefectRegressionTests(unittest.TestCase):
         acc_metric = next(m for m in rev.metrics if m.metric_code == "ACCRUAL_OPERATING_REVENUE")
         self.assertEqual(acc_metric.value_json["sales_invoices_total"], "70000.00")
         self.assertEqual(acc_metric.value_json["excluded_purchase_bills_total"], "90000.00")
-        self.assertTrue(any(r.neo4j_node_id == "PUR-B1" and r.role_in_metric == "EXCLUDED_PURCHASE_BILL" for r in acc_metric.evidence_refs))
+        self.assertTrue(any(r.neo4j_node_id == "PUR-B1" and r.role_in_metric == "EXCLUDED_PURCHASE_OR_CAPEX_BILL" for r in acc_metric.evidence_refs))
         self.assertTrue(any(r.neo4j_node_id == "INV-S1" for r in acc_metric.evidence_refs))
         self.assertTrue(any(r.neo4j_node_id == "TX-REF-1" and r.role_in_metric == "NETTED_REFUND" for r in acc_metric.evidence_refs))
 

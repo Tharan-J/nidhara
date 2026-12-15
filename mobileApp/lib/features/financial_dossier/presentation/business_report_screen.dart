@@ -10,7 +10,6 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
-import '../../../shared/widgets/status_badges.dart';
 import '../../business_profile/domain/business_profile.dart';
 import '../../documents/domain/business_document.dart';
 import '../../financial_evidence/domain/financial_evidence_models.dart';
@@ -31,7 +30,7 @@ class BusinessReportScreen extends ConsumerWidget {
     final colors = context.nidharaColors;
 
     final exportSummary = StringBuffer()
-      ..writeln('NIDHARA BUSINESS READINESS REPORT (DEMO)')
+      ..writeln('NIDHARA BUSINESS READINESS REPORT')
       ..writeln('Business: ${profile.businessName} (${profile.ownerName})')
       ..writeln('Location: ${profile.location}')
       ..writeln(
@@ -54,8 +53,6 @@ class BusinessReportScreen extends ConsumerWidget {
       body: ListView(
         padding: AppSpacing.screenInsets,
         children: <Widget>[
-          DemoModePill(label: l10n.demoModeBadge),
-          const SizedBox(height: AppSpacing.xs),
           Text(
             l10n.reportSubtitle,
             style: Theme.of(context).textTheme.bodyMedium
@@ -169,7 +166,7 @@ class BusinessReportScreen extends ConsumerWidget {
           const SizedBox(height: AppSpacing.md),
 
           NidharaSecondaryButton(
-            label: 'Copy / Export Summary Text (Demo)',
+            label: 'Copy / Export Summary Text',
             icon: Icons.download_outlined,
             onPressed: () async {
               await Clipboard.setData(

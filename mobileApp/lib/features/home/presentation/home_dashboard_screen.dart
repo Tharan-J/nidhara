@@ -7,7 +7,6 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
-import '../../../core/utils/currency_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
 import '../../../shared/widgets/financial_widgets.dart';
@@ -31,7 +30,6 @@ class HomeDashboardScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.nidharaColors;
     final lang = ref.watch(languageProvider);
-    final session = ref.watch(appSessionProvider);
     final profile = ref.watch(businessProfileProvider);
     final evidence = ref.watch(financialEvidenceProvider);
     final journey = ref.watch(creditJourneyProvider);
@@ -97,13 +95,6 @@ class HomeDashboardScreen extends ConsumerWidget {
       body: ListView(
         padding: AppSpacing.screenInsets,
         children: <Widget>[
-          if (session.isDemoMode) ...<Widget>[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DemoModePill(label: l10n.demoModeBadge),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
           // Personalized Greeting + Business Profile Card
           StaggeredSlideIn(
             key: ValueKey<String>('home-$visitCount-0'),
@@ -336,9 +327,9 @@ class HomeDashboardScreen extends ConsumerWidget {
           AgentTimelineCard(
             events: evidence.agentEvents,
             title: l10n.agentTimelineTitle,
-            simulatedLabel: l10n.agentTimelineDemoTag,
+            simulatedLabel: 'Activity',
             languageCode: lang.code,
-            isDemoMode: session.isDemoMode,
+            isDemoMode: false,
           ),
           const SizedBox(height: AppSpacing.md),
 
@@ -349,25 +340,25 @@ class HomeDashboardScreen extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           _NextStepTile(
-            icon: Icons.help_outline_rounded,
+            icon: Icons.record_voice_over_rounded,
             title: lang.code == 'ta'
-                ? '₹6,000 குடும்பப் பரிமாற்றத்திற்கு குறிப்பு சேர்க்கவும்'
-                : 'Clarify ₹6,000 family transfer in records',
+                ? 'நிதாரா உதவியாளருடன் பேசுங்கள்'
+                : 'Speak with NIDHARA Assistant',
             subtitle: lang.code == 'ta'
-                ? 'விற்பனையா அல்லது குடும்ப உதவியா என உறுதிப்படுத்தவும்'
-                : 'Confirm whether customer repayment or household transfer',
-            onTap: () => context.push(AppRoutes.evidenceExplorer),
+                ? 'உங்கள் தொழில் தகவல்களை குரல் வழியே சொல்லுங்கள்'
+                : 'Share your business details via simple voice commands',
+            onTap: () => context.push(AppRoutes.voiceAssistant),
           ),
           const SizedBox(height: AppSpacing.xs),
           _NextStepTile(
-            icon: Icons.receipt_rounded,
+            icon: Icons.add_a_photo_outlined,
             title: lang.code == 'ta'
-                ? 'பள்ளி சீருடை பில் #104-ஐ உறுதிப்படுத்தவும்'
-                : 'Confirm OCR details on School Uniform Bill #104',
+                ? 'ஆவணங்களைப் பதிவேற்றுங்கள்'
+                : 'Upload Business Documents',
             subtitle: lang.code == 'ta'
-                ? 'ஆவணப் பெட்டகத்தில் படிக்கப்பட்ட விவரங்களைச் சரிபார்க்கவும்'
-                : 'Invoice amount ${CurrencyFormatter.formatInr(10500)}',
-            onTap: () => context.go(AppRoutes.documents),
+                ? 'ரசீதுகள் மற்றும் வங்கி அறிக்கைகளைச் சேர்க்கவும்'
+                : 'Upload receipts, supplier bills, or bank statements',
+            onTap: () => context.push(AppRoutes.documentCapture),
           ),
           const SizedBox(height: AppSpacing.xs),
           _NextStepTile(

@@ -58,6 +58,7 @@ class _FakeNeo4jSession:
         return False
 
     def run(self, query, **params):
+        query = getattr(query, "text", str(query))
         if "count(n)" in query:
             return _FakeNeo4jResult([{"node_type": "Transaction", "cnt": 1}])
         if "count(r)" in query:

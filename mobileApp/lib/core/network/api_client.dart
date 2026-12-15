@@ -36,6 +36,16 @@ class ApiClient {
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
+          if (AppConfig.devSubjectId.isNotEmpty) {
+            options.headers['X-Nidhara-Subject'] = AppConfig.devSubjectId;
+          }
+          if (AppConfig.devRole.isNotEmpty) {
+            options.headers['X-Nidhara-Role'] = AppConfig.devRole;
+          }
+          if (AppConfig.devBusinessIds.isNotEmpty) {
+            options.headers['X-Nidhara-Business-Ids'] =
+                AppConfig.devBusinessIds;
+          }
           AppLogger.info('API', '${options.method} ${options.path}');
           handler.next(options);
         },
@@ -89,17 +99,83 @@ class ApiClient {
     Object? data,
     String? idempotencyKey,
     CancelToken? cancelToken,
+    Duration? receiveTimeout,
   }) async {
     try {
       return await _dio.post<T>(
         path,
         data: data,
         cancelToken: cancelToken,
-        options: idempotencyKey == null
+        options: Options(
+          receiveTimeout: receiveTimeout,
+          headers: idempotencyKey == null
+              ? null
+              : <String, String>{'X-Idempotency-Key': idempotencyKey},
+        ),
+      );
+    } on DioException catch (e) {
+      throw mapDioException(e);
+    }
+  }
+
+  Future<Response<T>> patch<T>(
+    String path, {
+    Object? data,
+    CancelToken? cancelToken,
+    Duration? receiveTimeout,
+  }) async {
+    try {
+      return await _dio.patch<T>(
+        path,
+        data: data,
+        cancelToken: cancelToken,
+        options: receiveTimeout == null
             ? null
-            : Options(
-                headers: <String, String>{'X-Idempotency-Key': idempotencyKey},
-              ),
+            : Options(receiveTimeout: receiveTimeout),
+      );
+    } on DioException catch (e) {
+      throw mapDioException(e);
+    }
+  }
+
+  Future<Response<T>> postMultipart<T>(
+    String path, {
+    required FormData formData,
+    CancelToken? cancelToken,
+    ProgressCallback? onSendProgress,
+    Duration? receiveTimeout,
+  }) async {
+    try {
+      return await _dio.post<T>(
+        path,
+        data: formData,
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+        options: Options(
+          contentType: 'multipart/form-data',
+          receiveTimeout: receiveTimeout ?? AppConfig.longReceiveTimeout,
+        ),
+      );
+    } on DioException catch (e) {
+      throw mapDioException(e);
+    }
+  }
+
+  Future<Response<List<int>>> getBytes(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    CancelToken? cancelToken,
+    Duration? receiveTimeout,
+  }) async {
+    try {
+      return await _dio.get<List<int>>(
+        path,
+        queryParameters: queryParameters,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: receiveTimeout ?? AppConfig.longReceiveTimeout,
+        ),
       );
     } on DioException catch (e) {
       throw mapDioException(e);

@@ -71,6 +71,7 @@ class VoiceMessage {
     required this.text,
     required this.timestamp,
     this.proposal,
+    this.audioBytes,
     this.isSimulated = true,
   });
 
@@ -79,6 +80,7 @@ class VoiceMessage {
   final String text;
   final DateTime timestamp;
   final VoiceActionProposal? proposal;
+  final Uint8List? audioBytes;
   final bool isSimulated;
 }
 
@@ -87,12 +89,61 @@ class VoiceTurnResponse {
   const VoiceTurnResponse({
     required this.assistantReply,
     required this.proposal,
+    this.audioBytes,
+    this.transcript,
     this.isSimulated = true,
   });
 
   final String assistantReply;
   final VoiceActionProposal proposal;
+  final Uint8List? audioBytes;
+  final String? transcript;
   final bool isSimulated;
+}
+
+enum AttachmentStatus { pending, uploading, uploaded, error }
+
+@immutable
+class PendingAttachmentItem {
+  const PendingAttachmentItem({
+    required this.id,
+    required this.filename,
+    required this.bytes,
+    required this.sizeBytes,
+    required this.extension,
+    this.localPath,
+    this.status = AttachmentStatus.pending,
+    this.progress = 0.0,
+    this.errorMessage,
+  });
+
+  final String id;
+  final String filename;
+  final List<int> bytes;
+  final int sizeBytes;
+  final String extension;
+  final String? localPath;
+  final AttachmentStatus status;
+  final double progress;
+  final String? errorMessage;
+
+  PendingAttachmentItem copyWith({
+    AttachmentStatus? status,
+    double? progress,
+    String? errorMessage,
+  }) {
+    return PendingAttachmentItem(
+      id: id,
+      filename: filename,
+      bytes: bytes,
+      sizeBytes: sizeBytes,
+      extension: extension,
+      localPath: localPath,
+      status: status ?? this.status,
+      progress: progress ?? this.progress,
+      errorMessage: errorMessage ?? this.errorMessage,
+    );
+  }
 }
 
 @immutable
@@ -105,6 +156,7 @@ class VoiceSessionState {
     this.activeReplayMessageId,
     this.errorMessage,
     this.isTextInputVisible = false,
+    this.attachments = const <PendingAttachmentItem>[],
   });
 
   final VoiceSessionPhase phase;
@@ -114,6 +166,7 @@ class VoiceSessionState {
   final String? activeReplayMessageId;
   final String? errorMessage;
   final bool isTextInputVisible;
+  final List<PendingAttachmentItem> attachments;
 
   bool get isBusy =>
       phase == VoiceSessionPhase.connecting ||
@@ -133,6 +186,7 @@ class VoiceSessionState {
     String? errorMessage,
     bool clearError = false,
     bool? isTextInputVisible,
+    List<PendingAttachmentItem>? attachments,
   }) {
     return VoiceSessionState(
       phase: phase ?? this.phase,
@@ -146,6 +200,7 @@ class VoiceSessionState {
           : (activeReplayMessageId ?? this.activeReplayMessageId),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       isTextInputVisible: isTextInputVisible ?? this.isTextInputVisible,
+      attachments: attachments ?? this.attachments,
     );
   }
 }

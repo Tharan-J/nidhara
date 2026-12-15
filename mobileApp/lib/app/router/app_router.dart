@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/authentication/presentation/auth_screen.dart';
+import '../../features/authentication/presentation/profile_setup_screen.dart';
 import '../../features/business_ledger/presentation/daily_ledger_screen.dart';
 import '../../features/business_profile/presentation/business_profile_screen.dart';
 import '../../features/consent/presentation/consent_screen.dart';
@@ -19,11 +19,9 @@ import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/onboarding/presentation/language_selection_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/schemes/presentation/schemes_screen.dart';
-import '../../features/settings/presentation/more_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/voice_assistant/presentation/screens/voice_assistant_screen.dart';
-import '../../shared/providers/core_providers.dart';
 import '../theme/app_motion.dart';
 import 'app_routes.dart';
 import 'main_shell_screen.dart';
@@ -39,11 +37,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.language,
         pageBuilder: (context, state) {
-          final isCompleted = ref.read(appSessionProvider).onboardingCompleted;
+          final isFromSettings = (state.extra as bool?) ?? false;
           return _nidharaPage(
             context,
             state,
-            LanguageSelectionScreen(isFromSettings: isCompleted),
+            LanguageSelectionScreen(isFromSettings: isFromSettings),
           );
         },
       ),
@@ -55,16 +53,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.auth,
         pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const AuthScreen()),
+            _nidharaPage(context, state, const ProfileSetupScreen()),
       ),
       GoRoute(
         path: AppRoutes.consent,
         pageBuilder: (context, state) {
-          final isCompleted = ref.read(appSessionProvider).consentCompleted;
+          final isFromSettings = (state.extra as bool?) ?? false;
           return _nidharaPage(
             context,
             state,
-            ConsentScreen(isFromSettings: isCompleted),
+            ConsentScreen(isFromSettings: isFromSettings),
           );
         },
       ),
@@ -92,6 +90,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
+                path: AppRoutes.voiceAssistant,
+                builder: (context, state) => const VoiceAssistantScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
                 path: AppRoutes.documents,
                 builder: (context, state) => const DocumentVaultScreen(),
               ),
@@ -100,8 +106,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                path: AppRoutes.more,
-                builder: (context, state) => const MoreScreen(),
+                path: AppRoutes.creditJourney,
+                builder: (context, state) => const CreditJourneyScreen(),
               ),
             ],
           ),

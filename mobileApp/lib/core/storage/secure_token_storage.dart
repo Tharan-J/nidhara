@@ -10,7 +10,7 @@ class SecureTokenStorage {
   static const String _accessTokenKey = 'nidhara_access_token';
   static const String _sessionModeKey = 'nidhara_session_mode';
 
-  Future<void> saveAccessToken(String token, {bool isDemo = true}) async {
+  Future<void> saveAccessToken(String token, {bool isDemo = false}) async {
     try {
       await _storage.write(key: _accessTokenKey, value: token);
       await _storage.write(

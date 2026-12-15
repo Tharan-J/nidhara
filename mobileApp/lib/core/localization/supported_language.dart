@@ -79,6 +79,9 @@ enum SupportedLanguage {
 
   Locale get locale => Locale(code);
 
+  /// BCP-47 language tag used by the NIDHARA FastAPI & Sarvam AI backend.
+  String get bcp47Code => '$code-IN';
+
   static SupportedLanguage fromCode(String? code) {
     return SupportedLanguage.values.firstWhere(
       (lang) => lang.code == code,

@@ -282,8 +282,11 @@ class SarvamVisionExtractionAdapter(DocumentExtractionProvider):
                     time.sleep(min(2.0 ** attempt, 8.0))
                     continue
                 if resp.status_code >= 400:
+                    retryable = resp.status_code in {408, 429, 500, 502, 503, 504}
                     raise DocumentExtractionError(
-                        f"Sarvam Document AI error HTTP {resp.status_code}: {resp.text[:300]}"
+                        f"Sarvam Document AI error HTTP {resp.status_code}: {resp.text[:300]}",
+                        retryable=retryable,
+                        status_code=resp.status_code,
                     )
                 return resp
             except httpx.RequestError as exc:

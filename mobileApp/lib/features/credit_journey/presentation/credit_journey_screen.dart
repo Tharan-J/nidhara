@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
 import '../../../l10n/app_localizations.dart';
@@ -10,6 +11,7 @@ import '../../../shared/widgets/financial_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../shared/widgets/status_badges.dart';
+import '../../financial_dossier/domain/dossier_models.dart';
 import '../domain/credit_journey_models.dart';
 
 /// Screen 16 — Vertical 5-Stage Credit Preparation Journey.
@@ -21,7 +23,10 @@ class CreditJourneyScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final lang = ref.watch(languageProvider);
     final journey = ref.watch(creditJourneyProvider);
+    final dossierState = ref.watch(dossierLifecycleProvider);
     final colors = context.nidharaColors;
+
+    final latestDossier = dossierState.latestDossier;
 
     return NidharaScaffold(
       appBar: NidharaAppBar(title: l10n.journeyTitle),
@@ -56,6 +61,88 @@ class CreditJourneyScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // Latest Business Readiness Dossier Section
+          NidharaCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.description_rounded,
+                      color: colors.forestGreen,
+                      size: 22,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Latest Business Readiness Dossier',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    const StatusChip(
+                      label: 'Latest Version',
+                      tone: StatusTone.completed,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                if (latestDossier != null) ...<Widget>[
+                  Text(
+                    latestDossier.versionLabel,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Stage: ${latestDossier.stage} • ${latestDossier.matchedSchemeName}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              context.push(AppRoutes.businessReport),
+                          icon: const Icon(
+                            Icons.visibility_outlined,
+                            size: 16,
+                          ),
+                          label: const Text('Preview Summary'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else ...<Widget>[
+                  Text(
+                    'No formal dossier generated yet.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push(AppRoutes.businessReport),
+                    icon: const Icon(Icons.note_add_outlined, size: 16),
+                    label: const Text('Generate Report Summary'),
+                  ),
+                ],
+                if (dossierState.versionHistory.length > 1) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Version History (${dossierState.versionHistory.length} versions)',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.secondaryText,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

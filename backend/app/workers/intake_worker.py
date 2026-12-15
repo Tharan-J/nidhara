@@ -9,6 +9,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import ConfigurationError, DocumentExtractionError
 from app.core.logging import configure_logging, get_logger
 from app.db.models import IntakeDocumentJobRecord, IntakeDocumentRecord
 from app.db.session import SessionLocal
@@ -87,6 +88,15 @@ def recover_stale_document_jobs(db: Session, *, stale_seconds: int = _STALE_LEAS
     return recovered
 
 
+def _is_non_retryable_document_error(exc: Exception) -> bool:
+    """Classify permanent OCR errors (missing credentials, quota/auth/4xx) that should not be retried."""
+    if isinstance(exc, ConfigurationError):
+        return True
+    if isinstance(exc, DocumentExtractionError) and not exc.retryable:
+        return True
+    return False
+
+
 def process_single_document_job(
     db: Session,
     job: IntakeDocumentJobRecord,
@@ -134,14 +144,28 @@ def process_single_document_job(
             j.locked_by = None
             j.locked_at = None
             j.error_message = str(exc)
-            if j.attempt_count >= j.max_attempts:
+            non_retryable = _is_non_retryable_document_error(exc)
+            if non_retryable or j.attempt_count >= j.max_attempts:
                 j.status = "DEAD_LETTER"
+                doc = db.scalar(
+                    select(IntakeDocumentRecord).where(
+                        IntakeDocumentRecord.document_id == j.document_id
+                    )
+                )
+                if doc:
+                    doc.ocr_status = "FAILED"
+                    doc.extraction_error = str(exc)
             else:
                 j.status = "RETRY_WAIT"
                 delay = _RETRY_BACKOFF_SECONDS[min(j.attempt_count - 1, len(_RETRY_BACKOFF_SECONDS) - 1)]
                 j.next_run_at = _utcnow() + timedelta(seconds=delay)
             db.commit()
-        logger.error("intake_ocr_job_failed", job_id=job.job_id, error=str(exc))
+        logger.error(
+            "intake_ocr_job_failed",
+            job_id=job.job_id,
+            retryable=not _is_non_retryable_document_error(exc),
+            error=str(exc),
+        )
     finally:
         stop_hb.set()
         hb_thread.join(timeout=2.0)

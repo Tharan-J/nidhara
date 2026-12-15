@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
+import '../../../shared/providers/core_providers.dart';
+
 enum PreliminaryMatchStatus {
   potentialMatch('Potential Match', 'ஆரம்பப் பொருத்தம்'),
   needsMoreRecords('Needs More Records', 'கூடுதல் ஆவணங்கள் தேவை'),
@@ -153,3 +156,136 @@ final schemesProvider = Provider<List<SchemeOpportunity>>((ref) {
     ),
   ];
 });
+
+@immutable
+class SchemeCatalogueItem {
+  const SchemeCatalogueItem({
+    required this.schemeCode,
+    required this.schemeName,
+    required this.governmentLevel,
+    required this.implementingAgency,
+    required this.schemeType,
+    required this.whoApplies,
+    this.creditFacilityMaxRaw,
+    this.subsidyRateRaw,
+    this.collateralRule,
+    this.officialSourceUrl,
+    this.applicationProcedure,
+    this.requiredDocuments = const <String>[],
+    this.eligibilityRules = const <String>[],
+  });
+
+  final String schemeCode;
+  final String schemeName;
+  final String governmentLevel;
+  final String implementingAgency;
+  final String schemeType;
+  final String whoApplies;
+  final String? creditFacilityMaxRaw;
+  final String? subsidyRateRaw;
+  final String? collateralRule;
+  final String? officialSourceUrl;
+  final String? applicationProcedure;
+  final List<String> requiredDocuments;
+  final List<String> eligibilityRules;
+
+  factory SchemeCatalogueItem.fromJson(Map<String, dynamic> json) {
+    return SchemeCatalogueItem(
+      schemeCode: json['scheme_code'] as String? ?? '',
+      schemeName: json['scheme_name'] as String? ?? '',
+      governmentLevel: json['government_level'] as String? ?? '',
+      implementingAgency: json['implementing_agency'] as String? ?? '',
+      schemeType: json['scheme_type'] as String? ?? '',
+      whoApplies: json['who_applies'] as String? ?? '',
+      creditFacilityMaxRaw: json['credit_facility_max_raw'] as String?,
+      subsidyRateRaw: json['subsidy_rate_raw'] as String?,
+      collateralRule: json['collateral_rule'] as String?,
+      officialSourceUrl: json['official_source_url'] as String?,
+      applicationProcedure: json['application_procedure'] as String?,
+      requiredDocuments: (json['required_documents'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+      eligibilityRules: (json['eligibility_rules'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+    );
+  }
+}
+
+@immutable
+class SchemeCatalogueState {
+  const SchemeCatalogueState({
+    this.schemes = const <SchemeCatalogueItem>[],
+    this.isLoading = false,
+    this.errorMessage,
+    this.selectedCategory,
+    this.searchQuery = '',
+  });
+
+  final List<SchemeCatalogueItem> schemes;
+  final bool isLoading;
+  final String? errorMessage;
+  final String? selectedCategory;
+  final String searchQuery;
+
+  SchemeCatalogueState copyWith({
+    List<SchemeCatalogueItem>? schemes,
+    bool? isLoading,
+    String? errorMessage,
+    bool clearError = false,
+    String? selectedCategory,
+    bool clearCategory = false,
+    String? searchQuery,
+  }) {
+    return SchemeCatalogueState(
+      schemes: schemes ?? this.schemes,
+      isLoading: isLoading ?? this.isLoading,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      selectedCategory: clearCategory ? null : (selectedCategory ?? this.selectedCategory),
+      searchQuery: searchQuery ?? this.searchQuery,
+    );
+  }
+}
+
+final schemeCatalogueNotifierProvider =
+    NotifierProvider<SchemeCatalogueNotifier, SchemeCatalogueState>(
+      SchemeCatalogueNotifier.new,
+    );
+
+class SchemeCatalogueNotifier extends Notifier<SchemeCatalogueState> {
+  @override
+  SchemeCatalogueState build() {
+    Future<void>.microtask(fetchCatalogue);
+    return const SchemeCatalogueState(isLoading: true);
+  }
+
+  Future<void> fetchCatalogue({String? query, String? category}) async {
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      searchQuery: query,
+      selectedCategory: category,
+      clearCategory: category == null,
+    );
+    if (!AppConfig.hasLiveBackend) {
+      state = state.copyWith(isLoading: false);
+      return;
+    }
+    try {
+      final backend = ref.read(nidharaBackendServiceProvider);
+      final res = await backend.listSchemes(query: query, schemeType: category);
+      final rawList = res['schemes'] as List<dynamic>? ?? <dynamic>[];
+      final items = rawList
+          .map((e) => SchemeCatalogueItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+      state = state.copyWith(schemes: items, isLoading: false);
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not load schemes from server: $e',
+      );
+    }
+  }
+}

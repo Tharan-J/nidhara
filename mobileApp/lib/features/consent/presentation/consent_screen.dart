@@ -167,7 +167,7 @@ class ConsentScreen extends ConsumerWidget {
               onPressed: () async {
                 await ref.read(appSessionProvider.notifier).completeConsent();
                 if (!context.mounted) return;
-                if (isFromSettings) {
+                if (context.canPop()) {
                   context.pop();
                 } else {
                   context.go(AppRoutes.home);

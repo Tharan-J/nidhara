@@ -121,64 +121,9 @@ final businessLedgerProvider =
 class BusinessLedgerNotifier extends Notifier<LedgerState> {
   @override
   LedgerState build() {
-    final now = DateTime(2026, 12, 1);
-    return LedgerState(
-      processedIdempotencyKeys: const <String>{
-        'seed-sale-1',
-        'seed-sale-2',
-        'seed-exp-1',
-        'seed-exp-2',
-      },
-      entries: <LedgerEntry>[
-        LedgerEntry(
-          id: 'led-1',
-          idempotencyKey: 'seed-sale-1',
-          type: LedgerEntryType.sale,
-          category: LedgerCategory.upiSale,
-          amountInr: 14500,
-          date: now.subtract(const Duration(days: 2)),
-          description: 'Bridal blouse & uniform stitching batch (UPI)',
-          tier: EvidenceTier.t2,
-          isSelfDeclared: false,
-          sourceDocumentId: 'doc-bank-nov',
-        ),
-        LedgerEntry(
-          id: 'led-2',
-          idempotencyKey: 'seed-sale-2',
-          type: LedgerEntryType.sale,
-          category: LedgerCategory.cashSale,
-          amountInr: 10500,
-          date: now.subtract(const Duration(days: 4)),
-          description: 'School uniform alteration orders (invoice #104)',
-          tier: EvidenceTier.t3,
-          isSelfDeclared: false,
-          sourceDocumentId: 'doc-inv-104',
-        ),
-        LedgerEntry(
-          id: 'led-3',
-          idempotencyKey: 'seed-exp-1',
-          type: LedgerEntryType.expense,
-          category: LedgerCategory.purchases,
-          amountInr: 8500,
-          date: now.subtract(const Duration(days: 5)),
-          description: 'Madurai Silk Mills cotton & lining cloth bill',
-          tier: EvidenceTier.t2,
-          isSelfDeclared: false,
-          sourceDocumentId: 'doc-sup-21',
-        ),
-        LedgerEntry(
-          id: 'led-4',
-          idempotencyKey: 'seed-exp-2',
-          type: LedgerEntryType.expense,
-          category: LedgerCategory.electricity,
-          amountInr: 1850,
-          date: now.subtract(const Duration(days: 6)),
-          description: 'TNEB shop electricity bill',
-          tier: EvidenceTier.t1,
-          isSelfDeclared: false,
-          sourceDocumentId: 'doc-eb-nov',
-        ),
-      ],
+    return const LedgerState(
+      processedIdempotencyKeys: <String>{},
+      entries: <LedgerEntry>[],
     );
   }
 

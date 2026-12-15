@@ -60,13 +60,6 @@ class _FinancialEvidenceExplorerScreenState
       body: ListView(
         padding: AppSpacing.screenInsets,
         children: <Widget>[
-          if (summary.isDemoData) ...<Widget>[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DemoModePill(label: l10n.demoModeBadge),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-          ],
           Text(
             summary.assessmentPeriod,
             style: Theme.of(context).textTheme.labelMedium,
@@ -134,7 +127,7 @@ class _FinancialEvidenceExplorerScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'How your ₹80,000 claim breaks down',
+                  'Revenue & Evidence Breakdown',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: AppSpacing.md),

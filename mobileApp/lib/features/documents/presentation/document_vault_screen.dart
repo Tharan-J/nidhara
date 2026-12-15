@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/providers/core_providers.dart';
@@ -109,6 +110,17 @@ class DocumentVaultScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
+                            if (AppConfig.hasLiveBackend &&
+                                doc.processingState ==
+                                    DocumentProcessingState.uploading)
+                              AccessibleIconButton(
+                                icon: Icons.refresh_rounded,
+                                tooltip: 'Refresh OCR status',
+                                color: colors.forestGreen,
+                                onPressed: () => ref
+                                    .read(documentVaultProvider.notifier)
+                                    .refreshDocumentStatus(doc.id),
+                              ),
                             if (doc.canDelete)
                               AccessibleIconButton(
                                 icon: Icons.delete_outline_rounded,

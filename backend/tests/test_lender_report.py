@@ -592,7 +592,7 @@ class LenderReportTests(unittest.TestCase):
         )
         c3 = _FakeClient([RuntimeError("503 UNAVAILABLE")] * 3)
         with patch("app.services.lender_report.narrative_generator._invoke_gemini_narrative", side_effect=lambda s, j: _invoke_gemini_narrative(s, j, client=c3, sleeper=lambda _: None)):
-            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
+            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_api_key_general="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
                 fb_res = generate_lender_narratives_with_meta(ctx, language="ta", allow_fallback=True)
                 self.assertEqual(c3.models.calls, 3)
                 self.assertTrue(fb_res.fallback_used)
@@ -601,7 +601,7 @@ class LenderReportTests(unittest.TestCase):
         # 4. All 3 attempts fail with 503 and allow_fallback=False
         c4 = _FakeClient([RuntimeError("503 UNAVAILABLE")] * 3)
         with patch("app.services.lender_report.narrative_generator._invoke_gemini_narrative", side_effect=lambda s, j: _invoke_gemini_narrative(s, j, client=c4, sleeper=lambda _: None)):
-            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
+            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_api_key_general="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
                 with self.assertRaises(NarrativeGenerationError):
                     generate_lender_narratives_with_meta(ctx, language="ta", allow_fallback=False)
                 self.assertEqual(c4.models.calls, 3)
@@ -913,7 +913,7 @@ class LenderReportTests(unittest.TestCase):
         app.dependency_overrides[get_db] = _override_db
         client = TestClient(app)
         with patch("app.services.lender_report.narrative_generator._invoke_gemini_narrative", side_effect=RuntimeError("503")):
-            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
+            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_api_key_general="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
                 r_fb = client.get("/api/v1/cases/case_lr_1/lender-report.pdf?language=hi&allow_fallback=true")
                 self.assertEqual(r_fb.status_code, 200)
                 self.assertEqual(r_fb.headers.get("x-nidhara-fallback-used"), "true")
@@ -1028,7 +1028,7 @@ class LenderReportTests(unittest.TestCase):
             raise RuntimeError("recovery failed")
 
         with patch("app.services.lender_report.narrative_generator._invoke_gemini_narrative", side_effect=_api_partial):
-            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
+            with patch("app.services.lender_report.narrative_generator.get_settings", return_value=SimpleNamespace(gemini_api_key="real-key", gemini_api_key_general="real-key", gemini_model="gemini-test", gemini_request_timeout_seconds=10, gemini_max_output_tokens=2048)):
                 r_part = client.get("/api/v1/cases/case_lr_1/lender-report.pdf?language=ta&allow_fallback=false")
                 self.assertEqual(r_part.status_code, 200)
                 self.assertEqual(r_part.headers.get("x-nidhara-narrative-method"), "llm")

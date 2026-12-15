@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/models/evidence_models.dart';
@@ -98,38 +99,84 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen> {
     }
   }
 
-  void _selectDemoSample() {
-    setState(() {
-      _selectedFileName = 'juki_machine_quotation_nov2026.jpg';
-      _selectedLocalPath = null;
-      _errorText = null;
-    });
+  String _backendCategoryFor(DocumentCategory category) {
+    return switch (category) {
+      DocumentCategory.bankStatement => 'BANK_STATEMENT',
+      DocumentCategory.invoice => 'INVOICE',
+      DocumentCategory.receipt => 'RECEIPT',
+      DocumentCategory.handwrittenLedger => 'LEDGER',
+      DocumentCategory.orderRecord => 'OTHER',
+      DocumentCategory.supplierBill => 'PURCHASE_RECORD',
+    };
   }
 
-  Future<void> _simulateUploadAndOcr() async {
+  Future<void> _uploadOrSimulate() async {
     if (_selectedFileName == null) return;
-    setState(() {
-      _isUploading = true;
-      _uploadProgress = 0.25;
-      _errorText = null;
-    });
+    if (AppConfig.hasLiveBackend) {
+      final localPath = _selectedLocalPath;
+      if (localPath == null || localPath.isEmpty) {
+        setState(() {
+          _errorText =
+              'Please select a real PDF or image file to upload to the backend.';
+        });
+        return;
+      }
+      setState(() {
+        _isUploading = true;
+        _uploadProgress = 0.05;
+        _errorText = null;
+      });
+      try {
+        final bytes = await File(localPath).readAsBytes();
+        final uploaded = await ref
+            .read(documentVaultProvider.notifier)
+            .uploadToBackend(
+              filename: _selectedFileName!,
+              bytes: bytes,
+              category: _selectedCategory,
+              backendCategory: _backendCategoryFor(_selectedCategory),
+              onSendProgress: (sent, total) {
+                if (!mounted || total <= 0) return;
+                setState(() => _uploadProgress = sent / total);
+              },
+            );
+        if (!mounted) return;
+        setState(() {
+          _isUploading = false;
+          _uploadProgress = 1.0;
+        });
+        if (uploaded != null) {
+          await ref
+              .read(documentVaultProvider.notifier)
+              .refreshDocumentStatus(uploaded.id);
+        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Document uploaded. OCR processing queued.'),
+          ),
+        );
+        context.pop();
+      } on AppFailure catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isUploading = false;
+          _errorText = e.message;
+        });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isUploading = false;
+          _errorText = 'Upload failed: $e';
+        });
+      }
+      return;
+    }
 
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    if (!mounted) return;
-    setState(() => _uploadProgress = 0.65);
-
-    await Future<void>.delayed(const Duration(milliseconds: 240));
-    if (!mounted) return;
     setState(() {
-      _uploadProgress = 1.0;
       _isUploading = false;
-      _showOcrReview = true;
-      _vendorCtrl.text = _selectedCategory == DocumentCategory.supplierBill
-          ? 'Lakshmi Sewing Machine Traders'
-          : 'Customer Receipt Entry';
-      _amountCtrl.text = '150000';
-      _dateCtrl.text = '01 Dec 2026';
-      _refCtrl.text = 'QTN-778';
+      _errorText =
+          'Document file path is invalid. Please select a valid document file.';
     });
   }
 
@@ -252,14 +299,6 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen> {
               icon: Icons.picture_as_pdf_outlined,
               onPressed: _pickPdf,
             ),
-            const SizedBox(height: AppSpacing.sm),
-            TextButton.icon(
-              onPressed: _selectDemoSample,
-              icon: const Icon(Icons.science_outlined),
-              label: const Text(
-                'Use Sample Tailoring Machine Quotation (Demo)',
-              ),
-            ),
             if (_errorText != null) ...<Widget>[
               const SizedBox(height: AppSpacing.sm),
               ErrorState(
@@ -312,9 +351,11 @@ class _DocumentCaptureScreenState extends ConsumerState<DocumentCaptureScreen> {
                     ] else ...<Widget>[
                       const SizedBox(height: AppSpacing.sm),
                       NidharaPrimaryButton(
-                        label: 'Read & Review Details',
+                        label: AppConfig.hasLiveBackend
+                            ? 'Upload & Start OCR'
+                            : 'Read & Review Details',
                         icon: Icons.document_scanner_outlined,
-                        onPressed: _simulateUploadAndOcr,
+                        onPressed: _uploadOrSimulate,
                       ),
                     ],
                   ],

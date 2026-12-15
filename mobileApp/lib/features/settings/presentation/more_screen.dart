@@ -11,6 +11,8 @@ import '../../../shared/widgets/motion_widgets.dart';
 import '../../../shared/widgets/nidhara_common_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 
+import '../../business_profile/domain/business_profile.dart';
+
 /// Tab 4 — More & Tools Menu preserving the 4-tab bottom navigation structure.
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -20,13 +22,20 @@ class MoreScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final colors = context.nidharaColors;
     final visitCount = ref.watch(tabVisitProvider.select((m) => m[3] ?? 0));
+    final profile = ref.watch(businessProfileProvider);
+
+    final profileSubtitle = profile.businessName.isNotEmpty
+        ? (profile.location.isNotEmpty && profile.location != 'Pending Intake'
+            ? '${profile.businessName} • ${profile.location}'
+            : profile.businessName)
+        : 'View and manage business details';
 
     final items =
         <({IconData icon, String title, String subtitle, String route})>[
           (
             icon: Icons.storefront_outlined,
             title: l10n.moreBusinessProfile,
-            subtitle: 'Sri Lakshmi Tailoring • Madurai',
+            subtitle: profileSubtitle,
             route: AppRoutes.businessProfile,
           ),
           (
