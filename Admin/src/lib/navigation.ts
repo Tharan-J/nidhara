@@ -6,7 +6,7 @@ const ALLOWED_INTERNAL_PREFIXES = [
   "/",
 ];
 
-export function validateReturnTo(returnTo: string | null | undefined, fallback = "/"): string {
+export function validateReturnTo(returnTo: string | null | undefined, fallback = "/admin"): string {
   if (!returnTo || typeof returnTo !== "string") return fallback;
   const trimmed = returnTo.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return fallback;

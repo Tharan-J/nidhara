@@ -10,9 +10,9 @@ import '../../../../core/network/nidhara_backend_service.dart';
 import '../../domain/entities/voice_session_state.dart';
 import '../../domain/repositories/voice_repository.dart';
 
-/// Live remote implementation for NIDHARA FastAPI Intake Agent + Sarvam AI.
+/// Live remote implementation for NIDHARA FastAPI `/ingest/text` & `/ingest/voice`.
 ///
-/// All Sarvam LLM, Saaras ASR, and Bulbul TTS credentials remain strictly on
+/// All Sarvam LLM, Saaras ASR, and Gemini credentials remain strictly on
 /// the FastAPI backend.
 class RemoteVoiceRepository
     implements
@@ -21,34 +21,77 @@ class RemoteVoiceRepository
         SpeechSynthesisService {
   RemoteVoiceRepository({
     required NidharaBackendService backendService,
-    required Future<String?> Function() ensureSession,
+    required Future<String?> Function() ensureUserId,
+    String? Function()? getSessionId,
+    void Function(String sessionId)? onSessionId,
   }) : _backendService = backendService,
-       _ensureSession = ensureSession;
+       _ensureUserId = ensureUserId,
+       _getSessionId = getSessionId,
+       _onSessionId = onSessionId;
 
   final NidharaBackendService _backendService;
-  final Future<String?> Function() _ensureSession;
+  final Future<String?> Function() _ensureUserId;
+  final String? Function()? _getSessionId;
+  final void Function(String sessionId)? _onSessionId;
 
   String _toBcp47(String languageCode) {
+    if (languageCode == 'unknown') return 'unknown';
     if (languageCode.contains('-')) return languageCode;
     return '$languageCode-IN';
   }
 
-  /// Parses the backend `/api/v1/intake/sessions/{id}/turns` contract:
-  /// `agent_reply_text`, `agent_reply_audio_base64`, and optional `transcript`.
+  /// Parses the backend `/ingest/voice` and `/ingest/text` LangGraph response:
+  /// - `status == "low_confidence_stt"`: returns STT message & transcript
+  /// - `status == "clarification_required"`: surfaces `clarification.question`
+  /// - `status == "completed"`: summarizes `purpose_classification`, `prudence_decision`, `eligibility_result`
   VoiceTurnResponse parseTurnResponse(Map<String, dynamic> data) {
-    final rawReply = data['agent_reply_text'];
-    final reply = rawReply is String ? rawReply.trim() : '';
-    if (reply.isEmpty) {
-      AppLogger.error(
-        'VOICE',
-        'Missing agent_reply_text in /turns response keys=${data.keys.toList()}',
-      );
-      throw const ServerFailure(
-        'Backend response did not include agent_reply_text.',
-        code: 'INVALID_TURN_RESPONSE',
+    final sid = data['session_id'];
+    if (sid is String && sid.isNotEmpty) {
+      _onSessionId?.call(sid);
+    }
+
+    final status = (data['status'] ?? '').toString();
+    final rawTranscript = data['transcript'];
+    final transcript = rawTranscript is String && rawTranscript.trim().isNotEmpty
+        ? rawTranscript.trim()
+        : null;
+
+    if (status == 'low_confidence_stt') {
+      final msg = (data['message'] ?? 'Could not hear clearly. Please try again.')
+          .toString();
+      return VoiceTurnResponse(
+        assistantReply: msg,
+        transcript: transcript,
+        isSimulated: false,
+        proposal: const VoiceActionProposal(
+          type: VoiceActionType.clarifyOnly,
+          titleEn: 'Low Confidence Audio',
+          titleTa: 'குரல் தெளிவாக இல்லை',
+          requiresConfirmation: false,
+        ),
       );
     }
 
+    if (status == 'clarification_required') {
+      final clar = data['clarification'];
+      String question = 'Could you please clarify this entry?';
+      if (clar is Map && clar['question'] != null) {
+        question = clar['question'].toString();
+      }
+      return VoiceTurnResponse(
+        assistantReply: question,
+        transcript: transcript,
+        isSimulated: false,
+        proposal: const VoiceActionProposal(
+          type: VoiceActionType.clarifyOnly,
+          titleEn: 'Clarification Required',
+          titleTa: 'விளக்கம் தேவை',
+          requiresConfirmation: true,
+        ),
+      );
+    }
+
+    // Legacy / optional TTS field if backend ever includes it
     Uint8List? audioBytes;
     final rawAudio = data['agent_reply_audio_base64'];
     if (rawAudio is String && rawAudio.trim().isNotEmpty) {
@@ -56,26 +99,35 @@ class RemoteVoiceRepository
         audioBytes = base64Decode(rawAudio.trim());
       } on FormatException catch (e) {
         AppLogger.error('TTS', 'Failed to decode agent_reply_audio_base64: $e');
-        throw const ServerFailure(
-          'Backend returned malformed TTS audio data.',
-          code: 'INVALID_TTS_AUDIO',
-        );
       }
     }
 
-    final rawTranscript = data['transcript'];
-    final transcript = rawTranscript is String && rawTranscript.trim().isNotEmpty
-        ? rawTranscript.trim()
-        : null;
+    final replyParts = <String>[];
+    if (data['agent_reply_text'] is String &&
+        (data['agent_reply_text'] as String).trim().isNotEmpty) {
+      replyParts.add((data['agent_reply_text'] as String).trim());
+    } else {
+      final purpose = data['purpose_classification'];
+      final prudence = data['prudence_decision'];
+      final eligibility = data['eligibility_result'];
+      if (purpose != null) replyParts.add('Purpose: $purpose');
+      if (prudence != null) replyParts.add('Prudence: $prudence');
+      if (eligibility is Map && eligibility['summary'] != null) {
+        replyParts.add(eligibility['summary'].toString());
+      }
+      if (replyParts.isEmpty) {
+        replyParts.add('Entry recorded and processed.');
+      }
+    }
 
     return VoiceTurnResponse(
-      assistantReply: reply,
+      assistantReply: replyParts.join('\n'),
       audioBytes: audioBytes,
       transcript: transcript,
       isSimulated: false,
       proposal: const VoiceActionProposal(
         type: VoiceActionType.clarifyOnly,
-        titleEn: 'Intake Turn Recorded',
+        titleEn: 'Intake Processed',
         titleTa: 'உள்ளீடு பதிவு செய்யப்பட்டது',
         requiresConfirmation: false,
       ),
@@ -91,27 +143,26 @@ class RemoteVoiceRepository
     bool returnAudio = true,
     CancelToken? cancelToken,
   }) async {
-    final sessionId = await _ensureSession();
-    if (sessionId == null || sessionId.isEmpty) {
+    final userId = await _ensureUserId();
+    if (userId == null || userId.isEmpty) {
       throw const NetworkFailure(
-        'Unable to start an intake session with the backend. Please check your connection.',
-        code: 'NO_SESSION',
+        'Unable to create or restore business profile on the backend. Please check your connection.',
+        code: 'NO_USER_ID',
       );
     }
 
-    final data = await _backendService.sendIntakeTurn(
-      sessionId: sessionId,
+    final sessionId = _getSessionId?.call();
+    final data = await _backendService.ingestText(
+      userId: userId,
       text: utterance,
-      languageHint: _toBcp47(languageCode),
-      returnAudio: returnAudio,
+      sessionId: (sessionId != null && sessionId.isNotEmpty) ? sessionId : null,
       cancelToken: cancelToken,
     );
 
     return parseTurnResponse(data);
   }
 
-  /// Sends recorded audio bytes (base64-encoded) directly to the Intake Agent
-  /// `/turns` endpoint for Sarvam STT + LLM + optional TTS.
+  /// Sends recorded audio bytes directly to `POST /ingest/voice` (`multipart/form-data`).
   Future<VoiceTurnResponse> sendAudioTurn({
     required Uint8List audioBytes,
     required String languageCode,
@@ -125,25 +176,26 @@ class RemoteVoiceRepository
         code: 'EMPTY_AUDIO',
       );
     }
-    final sessionId = await _ensureSession();
-    if (sessionId == null || sessionId.isEmpty) {
+    final userId = await _ensureUserId();
+    if (userId == null || userId.isEmpty) {
       throw const NetworkFailure(
-        'Unable to start an intake session with the backend. Please check your connection.',
-        code: 'NO_SESSION',
+        'Unable to create or restore business profile on the backend. Please check your connection.',
+        code: 'NO_USER_ID',
       );
     }
-    final data = await _backendService.sendIntakeTurn(
-      sessionId: sessionId,
-      audioBase64: base64Encode(audioBytes),
-      audioMimeType: audioMimeType,
-      languageHint: _toBcp47(languageCode),
-      returnAudio: returnAudio,
+    final sessionId = _getSessionId?.call();
+    final data = await _backendService.ingestVoice(
+      userId: userId,
+      bytes: audioBytes,
+      filename: 'voice.wav',
+      languageCode: _toBcp47(languageCode),
+      sessionId: (sessionId != null && sessionId.isNotEmpty) ? sessionId : null,
       cancelToken: cancelToken,
     );
     return parseTurnResponse(data);
   }
 
-  /// Reads a recorded audio file from disk, sends it to `/turns`, and always
+  /// Reads a recorded audio file from disk, sends it to `/ingest/voice`, and always
   /// deletes the temporary WAV file afterwards (including on failure).
   Future<VoiceTurnResponse> sendAudioFileTurn({
     required String recordingPath,
@@ -206,13 +258,7 @@ class RemoteVoiceRepository
     required String text,
     required String languageCode,
   }) async {
-    final turn = await processUtterance(
-      utterance: text,
-      languageCode: languageCode,
-      declaredRevenueInr: 0,
-      supportedRevenueInr: 0,
-      returnAudio: true,
-    );
-    return turn.audioBytes;
+    // Backend /ingest/* endpoints do not currently return TTS audio bytes.
+    return null;
   }
 }

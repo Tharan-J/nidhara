@@ -167,117 +167,38 @@ class BusinessProfileNotifier extends Notifier<BusinessProfile> {
 
   /// Syncs profile fields, completeness, and facts from the live Intake Session.
   Future<void> syncFromBackend() async {
-    if (!AppConfig.hasLiveBackend) return;
+    if (ref.read(appModeProvider).isMock || !AppConfig.hasLiveBackend) return;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final sessionId = await ref
+      final userId = await ref
           .read(workflowSessionProvider.notifier)
           .ensureSession();
-      if (sessionId == null || sessionId.isEmpty) {
+      if (userId == null || userId.isEmpty) {
         state = state.copyWith(
           isLoading: false,
-          errorMessage: 'Unable to start or resume an Intake session.',
+          errorMessage: 'Unable to create or restore business profile.',
         );
         return;
       }
-      final data = await ref
+      final insight = await ref
           .read(nidharaBackendServiceProvider)
-          .getIntakeSession(sessionId: sessionId, includeHistory: false);
+          .getWeeklyInsight(userId: userId);
 
-      final comp = (data['completeness'] as Map<String, dynamic>?) ??
-          const <String, dynamic>{};
-      final compPct = (comp['completeness_pct'] is num)
-          ? (comp['completeness_pct'] as num).toDouble()
-          : 0.0;
-      final populated = ((comp['populated_domains'] as List<dynamic>?) ??
-              const <dynamic>[])
-          .map((e) => e.toString())
-          .toList();
-      final missing = ((comp['missing_domains'] as List<dynamic>?) ??
-              const <dynamic>[])
-          .map((e) => e.toString())
-          .toList();
-
-      final rawFacts =
-          (data['profile_facts'] as List<dynamic>?) ?? const <dynamic>[];
-      final parsedFacts = <ProfileFact>[];
-
-      String? ownerName;
-      String? businessName;
-      String? location;
-      String? category;
-      String? products;
-      String? fundingPurpose;
-      double? monthlyRevenue;
-      double? monthlyExpenses;
-      double? fundingGoal;
-
-      for (final raw in rawFacts) {
-        if (raw is! Map<String, dynamic>) continue;
-        final avail = (raw['availability_status'] ?? '').toString();
-        if (avail == 'UNKNOWN') continue;
-        final path = (raw['field_path'] ?? '').toString();
-        final domain = (raw['domain'] ?? '').toString();
-        final val = raw['value'];
-        if (val == null) continue;
-        final strVal = val.toString().trim();
-        if (strVal.isEmpty) continue;
-
-        parsedFacts.add(
-          ProfileFact(
-            factId: (raw['fact_id'] ?? '').toString(),
-            domain: domain,
-            fieldPath: path,
-            value: val,
-            availabilityStatus: avail,
-            sourceType: (raw['source_type'] ?? 'OWNER_DECLARED').toString(),
-          ),
-        );
-
-        if (path == 'owner_identity.full_name' || domain == 'owner_identity') {
-          ownerName ??= strVal;
-        } else if (path == 'business_identity.trade_name' ||
-            domain == 'business_identity') {
-          businessName ??= strVal;
-        } else if (path == 'business_location.city' ||
-            domain == 'business_location') {
-          location ??= strVal;
-        } else if (path == 'business_operations.activity_description' ||
-            path == 'business_identity.sector' ||
-            path == 'business_identity.business_type') {
-          category ??= strVal;
-        } else if (path == 'products_services.items_sold' ||
-            path == 'products_services.primary_offerings' ||
-            domain == 'products_services') {
-          products ??= strVal;
-        } else if (domain == 'credit_requirements' &&
-            num.tryParse(strVal) != null) {
-          fundingGoal ??= num.tryParse(strVal)?.toDouble();
-        } else if (domain == 'credit_requirements') {
-          fundingPurpose ??= strVal;
-        } else if (domain == 'revenue' && num.tryParse(strVal) != null) {
-          monthlyRevenue ??= num.tryParse(strVal)?.toDouble();
-        } else if (domain == 'expenses' && num.tryParse(strVal) != null) {
-          monthlyExpenses ??= num.tryParse(strVal)?.toDouble();
-        }
-      }
+      final prefs = ref.read(preferencesStorageProvider);
+      final ownerName =
+          ref.read(appSessionProvider).ownerName ?? await prefs.getUserName();
+      final revenue = (insight['revenue_inr'] is num)
+          ? (insight['revenue_inr'] as num).toDouble()
+          : state.declaredMonthlyRevenueInr;
+      final expense = (insight['expense_inr'] is num)
+          ? (insight['expense_inr'] as num).toDouble()
+          : state.declaredMonthlyExpensesInr;
 
       state = state.copyWith(
-        businessName: businessName ??
-            (ownerName != null ? '$ownerName Business' : state.businessName),
+        businessName: ownerName != null ? '$ownerName Business' : state.businessName,
         ownerName: ownerName ?? state.ownerName,
-        location: location ?? state.location,
-        category: category ?? products ?? state.category,
-        fundingPurpose: fundingPurpose ?? state.fundingPurpose,
-        fundingRequirementInr: fundingGoal ?? state.fundingRequirementInr,
-        declaredMonthlyRevenueInr:
-            monthlyRevenue ?? state.declaredMonthlyRevenueInr,
-        declaredMonthlyExpensesInr:
-            monthlyExpenses ?? state.declaredMonthlyExpensesInr,
-        facts: parsedFacts,
-        completenessPct: compPct,
-        populatedDomains: populated,
-        missingDomains: missing,
+        declaredMonthlyRevenueInr: revenue,
+        declaredMonthlyExpensesInr: expense,
         isLoading: false,
         clearError: true,
         isDemo: false,
@@ -292,24 +213,12 @@ class BusinessProfileNotifier extends Notifier<BusinessProfile> {
     }
   }
 
-  /// Sends a fact correction to PATCH /api/v1/intake/sessions/{id}/profile/facts/{fact_id}.
+  /// Fact correction endpoint is not exposed on the current backend.
   Future<bool> correctFact({
     required String factId,
     required dynamic newValue,
     String reason = 'Owner correction via mobile app',
   }) async {
-    if (!AppConfig.hasLiveBackend) return false;
-    final sessionId = ref.read(workflowSessionProvider).sessionId;
-    if (sessionId.isEmpty) return false;
-    await ref
-        .read(nidharaBackendServiceProvider)
-        .correctProfileFact(
-          sessionId: sessionId,
-          factId: factId,
-          newValue: newValue,
-          reason: reason,
-        );
-    await syncFromBackend();
-    return true;
+    return false;
   }
 }

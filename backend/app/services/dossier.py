@@ -1,268 +1,192 @@
-"""Deterministic 8-section Verified Financial Evidence Dossier generator (Part 7)."""
-
-from datetime import datetime, timezone
-from decimal import Decimal
 import uuid
-from sqlalchemy import desc, select
+from collections import defaultdict
+from typing import Any, Optional
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import VerificationWorkflowError
-from app.db.models import (
-    AgentMessageRecord,
-    ClarificationRequestRecord,
-    CrossInvestigationConflictRecord,
-    DossierVersionRecord,
-    GraphVersionRecord,
-    InvestigationDecisionRecord,
-    InvestigationFindingRecord,
-    InvestigationTaskRecord,
-    OwnerApprovalRecord,
-    OwnerFinancialInterpretationRecord,
-    OwnerResponseRecord,
-    VerificationRunRecord,
-    VerificationToolExecutionRecord,
+from app.agents.lsp import run_lsp_sequence, evaluate_scheme_rules, _compute_graph_stats
+from app.db.models import Business, Clarification, Dossier, Receivable, Scheme
+from app.services.charts import generate_all_dossier_charts
+from app.services.graph_store import load_graph_view
+
+DISCLAIMER_TEXT = (
+    "Nidhara does not independently verify this evidence. It reflects owner-provided and "
+    "system-corroborated information, tiered by source as shown above. Final appraisal and "
+    "verification remain the lender's responsibility."
 )
-from app.schemas.intake import IntakePackage
-from app.schemas.verification import OWNER_INTERPRETATION_DISCLOSURE
 
 
-class DossierGeneratorService:
-    """Generates versioned 8-section dossiers strictly from persisted records."""
+class DossierOutput(BaseModel):
+    identity: dict[str, Any]
+    business_in_evidence: Optional[dict[str, Any]] = None
+    the_ask: dict[str, Any]
+    financial_snapshot: Optional[dict[str, Any]] = None
+    evidence_strength: dict[str, Any]
+    visualizations: dict[str, str]
+    scheme_fit: Optional[list[dict[str, Any]]] = None
+    receivables_context: Optional[dict[str, Any]] = None
+    clarification_summary: str
+    lsp_narrative: dict[str, Any]
+    disclaimer: str = DISCLAIMER_TEXT
 
-    def __init__(self, db: Session) -> None:
-        self.db = db
 
-    def generate_and_persist(
-        self,
-        *,
-        verification_id: str,
-        graph_version: str,
-        intake: IntakePackage | None = None,
-    ) -> DossierVersionRecord:
-        run = self.db.scalar(
-            select(VerificationRunRecord).where(
-                VerificationRunRecord.verification_id == verification_id
-            )
-        )
-        if run is None:
-            raise VerificationWorkflowError(f"Verification run '{verification_id}' not found.")
+def assemble_dossier(
+    user_id: str,
+    scheme_code: str,
+    db: Session,
+    stated_purpose: str = "working capital or business growth support",
+    requested_amount: Optional[float] = None,
+    session_id: Optional[str] = None,
+) -> DossierOutput:
+    uid = uuid.UUID(user_id)
+    business = db.query(Business).filter(Business.user_id == uid).first()
+    scheme = db.query(Scheme).filter(Scheme.scheme_code == scheme_code).first()
+    graph_view = load_graph_view(user_id=user_id, db=db)
 
-        existing_versions = self.db.scalars(
-            select(DossierVersionRecord).where(
-                DossierVersionRecord.verification_id == verification_id
-            )
-        ).all()
-        dossier_version = f"d{len(existing_versions) + 1}"
-        dossier_id = f"dos_{uuid.uuid4().hex[:12]}"
-        now = datetime.now(timezone.utc)
+    # 1. Identity (omit absent fields)
+    identity: dict[str, Any] = {"user_id": user_id}
+    if business:
+        if business.name:
+            identity["name"] = business.name
+        if business.category:
+            identity["category"] = business.category
+        if business.constitution:
+            identity["constitution"] = business.constitution
+        if business.date_of_establishment:
+            identity["date_of_establishment"] = business.date_of_establishment.isoformat()
+        if business.pan_number:
+            identity["pan_number"] = business.pan_number
+        if business.sector:
+            identity["sector"] = business.sector
+        if business.address:
+            identity["address"] = business.address
 
-        tasks = self.db.scalars(
-            select(InvestigationTaskRecord)
-            .where(InvestigationTaskRecord.verification_id == verification_id)
-            .order_by(InvestigationTaskRecord.id)
-        ).all()
-        findings = self.db.scalars(
-            select(InvestigationFindingRecord)
-            .where(InvestigationFindingRecord.verification_id == verification_id)
-            .order_by(InvestigationFindingRecord.id)
-        ).all()
-        conflicts = self.db.scalars(
-            select(CrossInvestigationConflictRecord)
-            .where(CrossInvestigationConflictRecord.verification_id == verification_id)
-            .order_by(CrossInvestigationConflictRecord.id)
-        ).all()
-        messages = self.db.scalars(
-            select(AgentMessageRecord)
-            .where(AgentMessageRecord.verification_id == verification_id)
-            .order_by(AgentMessageRecord.id)
-        ).all()
-        clarifications = self.db.scalars(
-            select(ClarificationRequestRecord)
-            .where(ClarificationRequestRecord.workflow_id == run.workflow_id)
-            .order_by(ClarificationRequestRecord.id)
-        ).all()
-        interpretations = self.db.scalars(
-            select(OwnerFinancialInterpretationRecord)
-            .where(OwnerFinancialInterpretationRecord.verification_id == verification_id)
-            .order_by(OwnerFinancialInterpretationRecord.id)
-        ).all()
-        approvals = self.db.scalars(
-            select(OwnerApprovalRecord)
-            .where(OwnerApprovalRecord.workflow_id == run.workflow_id)
-            .order_by(OwnerApprovalRecord.id)
-        ).all()
-        decisions = self.db.scalars(
-            select(InvestigationDecisionRecord)
-            .where(InvestigationDecisionRecord.verification_id == verification_id)
-            .order_by(InvestigationDecisionRecord.id)
-        ).all()
-        tool_execs = self.db.scalars(
-            select(VerificationToolExecutionRecord)
-            .where(VerificationToolExecutionRecord.verification_id == verification_id)
-            .order_by(VerificationToolExecutionRecord.id)
-        ).all()
-        graph_versions = self.db.scalars(
-            select(GraphVersionRecord)
-            .where(GraphVersionRecord.business_id == run.business_id)
-            .order_by(GraphVersionRecord.id)
-        ).all()
+    # 2. Business in evidence (only if photo URLs exist)
+    nodes = graph_view.get_nodes()
+    photos_by_type: dict[str, list[str]] = defaultdict(list)
+    for n in nodes:
+        if n.get("media_url"):
+            photos_by_type[n.get("source_type", "photo")].append(n["media_url"])
+    business_in_evidence = dict(photos_by_type) if photos_by_type else None
 
-        # Section 1: Business Financial Overview
-        sec1_lines = [
-            f"Business ID: {run.business_id}",
-            f"Graph Version Audited: {graph_version}",
-        ]
-        if intake is not None:
-            credit_total = Decimal("0")
-            debit_total = Decimal("0")
-            order_count = 0
-            invoice_count = 0
-            dates: list[str] = []
-            for rec in intake.financial_records:
-                if rec.record_type == "transaction":
-                    if rec.direction == "credit":
-                        credit_total += rec.amount
-                    elif rec.direction == "debit":
-                        debit_total += rec.amount
-                elif rec.record_type == "order":
-                    order_count += 1
-                elif rec.record_type == "invoice":
-                    invoice_count += 1
-                if rec.transaction_date:
-                    dates.append(rec.transaction_date.date().isoformat())
+    # 3. Financial snapshot (only if numeric revenue/expense evidence exists)
+    periods: dict[str, dict[str, float]] = defaultdict(lambda: {"revenue": 0.0, "expense": 0.0})
+    has_financial = False
+    for n in nodes:
+        amt = n.get("amount")
+        cat = n.get("category")
+        if amt is not None and cat in {"revenue", "expense"}:
+            has_financial = True
+            ym = str(n.get("date") or "undated")[:7]
+            periods[ym][cat] += float(amt)
+    financial_snapshot = None
+    if has_financial:
+        snapshot_periods = {
+            k: {
+                "revenue": round(v["revenue"], 2),
+                "expense": round(v["expense"], 2),
+                "net_profit": round(v["revenue"] - v["expense"], 2),
+            }
+            for k, v in sorted(periods.items())
+        }
+        financial_snapshot = {"by_period": snapshot_periods}
 
-            period_str = f"{min(dates)} to {max(dates)}" if dates else "Not established in records"
-            sec1_lines.extend(
-                [
-                    f"Business Name: {intake.business_profile.trade_name} (Owner: {intake.business_profile.owner_name})",
-                    f"Observed Incoming Transaction Activity: {credit_total} INR (raw transaction inflow; NOT automatically revenue)",
-                    f"Observed Outgoing Transaction Activity: {debit_total} INR (raw transaction outflow; NOT automatically operating expense)",
-                    f"Observed Orders: {order_count} | Observed Invoices: {invoice_count}",
-                    f"Financial Period Covered: {period_str}",
-                    f"Documents Provided: {len(intake.extracted_documents)}",
-                ]
-            )
+    # 4. Evidence strength (always present)
+    evidence_strength = graph_view.tier_breakdown()
+
+    # 5. Visualizations (always generated)
+    visualizations = generate_all_dossier_charts(user_id, graph_view)
+
+    # 6. Receivables context (only if flagged receivables exist)
+    flagged_recs = (
+        db.query(Receivable)
+        .filter(Receivable.user_id == uid)
+        .all()
+    )
+    receivables_context = None
+    if flagged_recs:
+        receivables_context = {
+            "count": len(flagged_recs),
+            "total_amount_inr": round(sum(float(r.amount or 0) for r in flagged_recs), 2),
+            "items": [
+                {
+                    "receivable_id": str(r.receivable_id),
+                    "counterparty": r.counterparty,
+                    "amount": float(r.amount or 0),
+                    "direction_class": r.direction_class,
+                    "status": r.status,
+                }
+                for r in flagged_recs
+            ],
+        }
+
+    # 7. Clarification summary (always present)
+    clars = db.query(Clarification).filter(Clarification.user_id == uid).all()
+    if not clars:
+        clarification_summary = "No clarifications were required."
+    else:
+        resolved = sum(1 for c in clars if c.owner_response is not None)
+        clarification_summary = f"{len(clars)} clarification(s) raised; {resolved} resolved by owner."
+
+    # 8. Run LSP sequence (purpose, prudence, eligibility, narrative)
+    eff_req_amount = requested_amount
+    if eff_req_amount is None and scheme and scheme.credit_facility_max_inr:
+        eff_req_amount = min(float(scheme.credit_facility_max_inr), 100000.0)
+
+    lsp_res = run_lsp_sequence(
+        user_id=user_id,
+        stated_purpose=stated_purpose,
+        requested_amount=eff_req_amount,
+        db=db,
+        session_id=session_id,
+    )
+
+    # Filter or highlight targeted scheme in scheme_fit if eligibility ran
+    scheme_fit = None
+    if lsp_res["eligibility_results"] is not None:
+        if scheme_code:
+            targeted = [s for s in lsp_res["eligibility_results"] if s["scheme_code"] == scheme_code]
+            others = [s for s in lsp_res["eligibility_results"] if s["scheme_code"] != scheme_code]
+            scheme_fit = targeted + others
         else:
-            sec1_lines.append("IntakePackage details unavailable in current context; overview limited to verification records.")
+            scheme_fit = lsp_res["eligibility_results"]
 
-        # Section 2: Verified Evidence
-        verified_findings = [f for f in findings if f.finding_status == "VERIFIED"]
-        sec2_lines = [
-            f"- [{f.finding_id}] (Strength: {f.evidence_strength}, Refs: {f.supporting_evidence_refs_csv or 'none'}): {f.reasoning_summary}"
-            for f in verified_findings
-        ] or ["No findings reached unconditional VERIFIED status."]
+    the_ask = {
+        "amount": lsp_res["requested_amount"],
+        "purpose": lsp_res["purpose_classification"],
+        "scheme_targeted": scheme.scheme_name if scheme else scheme_code,
+        "scheme_code": scheme_code,
+        "prudence_decision": lsp_res["prudence_decision"],
+    }
 
-        # Section 3: Qualified Evidence
-        qualified_findings = [f for f in findings if f.finding_status == "QUALIFIED"]
-        sec3_lines = [
-            f"- [{f.finding_id}] (Strength: {f.evidence_strength}, Limitations: {f.limitations or 'none'}): {f.reasoning_summary}"
-            for f in qualified_findings
-        ] or ["No qualified findings recorded."]
+    dossier = DossierOutput(
+        identity=identity,
+        business_in_evidence=business_in_evidence,
+        the_ask=the_ask,
+        financial_snapshot=financial_snapshot,
+        evidence_strength=evidence_strength,
+        visualizations=visualizations,
+        scheme_fit=scheme_fit,
+        receivables_context=receivables_context,
+        clarification_summary=clarification_summary,
+        lsp_narrative=lsp_res["lsp_narrative"],
+        disclaimer=DISCLAIMER_TEXT,
+    )
 
-        # Section 4: Business-Context Financial Interpretation
-        sec4_lines = [f"DISCLOSURE: {OWNER_INTERPRETATION_DISCLOSURE}", ""]
-        if interpretations:
-            for interp in interpretations:
-                sec4_lines.append(
-                    f"- [{interp.interpretation_id}] AI-Generated={interp.is_ai_generated} | "
-                    f"Observed-Records={interp.based_on_observed_records} | "
-                    f"Owner-Statements={interp.based_on_owner_statements} | "
-                    f"Owner-Review-Status={interp.owner_review_status} | "
-                    f"Independent-Corroboration={interp.independent_corroboration_status}\n"
-                    f"  Interpretation: {interp.ai_interpretation_text}"
-                )
-                if interp.owner_correction_text:
-                    sec4_lines.append(f"  Owner Correction: {interp.owner_correction_text}")
-        else:
-            sec4_lines.append("No business-context financial interpretation recorded yet.")
-
-        # Section 5: Discrepancies and Integrity Findings
-        integrity_findings = [
-            f
-            for f in findings
-            if f.finding_status != "SUPERSEDED"
-            and (f.finding_status in {"DISPUTED", "ESCALATED"} or f.integrity_assessment != "NONE")
-        ]
-        sec5_lines = [
-            f"- [{f.finding_id}] ({f.integrity_assessment} / {f.finding_status}): {f.reasoning_summary}"
-            for f in integrity_findings
-        ]
-        for c in conflicts:
-            sec5_lines.append(
-                f"- Conflict [{c.conflict_id}] ({c.conflict_type} | Status: {c.resolution_status} | "
-                f"Findings: {c.finding_a_id} vs {c.finding_b_id} | Graph: {c.graph_version}): "
-                f"{c.description} | Resolution: {c.resolution_summary or 'None recorded'}"
-            )
-        if not sec5_lines:
-            sec5_lines.append("No discrepancies or integrity findings recorded.")
-
-        # Section 6: Evidence Gaps and Limitations
-        unresolved_findings = [f for f in findings if f.finding_status == "UNRESOLVED"]
-        sec6_lines = [
-            f"- [{f.finding_id}] (Unresolved): {f.reasoning_summary} | Limitations: {f.limitations}"
-            for f in unresolved_findings
-        ]
-        pending_clars = [c for c in clarifications if c.status == "PENDING"]
-        for c in pending_clars:
-            sec6_lines.append(
-                f"- Pending Owner Clarification [{c.clarification_id}]: {c.question_for_business_owner}"
-            )
-        if not sec6_lines:
-            sec6_lines.append("No unresolved evidence gaps recorded.")
-
-        # Section 7: Recommendations
-        sec7_lines = []
-        if pending_clars:
-            sec7_lines.append("Obtain pending business-owner clarifications and supporting source documents.")
-        if any(m.status == "PENDING" for m in messages):
-            sec7_lines.append("Complete pending Evidence Agent cross-examination / reassessment responses.")
-        if not sec7_lines:
-            sec7_lines.append(
-                "Maintain authenticated source records (bank statements/AA, GST/e-invoicing, signed delivery proofs) for uncorroborated items."
-            )
-
-        # Section 8: Audit Traceability
-        sec8_lines = [
-            f"Verification ID: {verification_id}",
-            f"Workflow ID: {run.workflow_id}",
-            f"Active Graph Version: {graph_version} (Total Graph Versions: {len(graph_versions)})",
-            f"Dossier Version: {dossier_version}",
-            f"Generated At: {now.isoformat()}",
-            f"Investigation Tasks ({len(tasks)}): {', '.join(t.task_id for t in tasks) or 'none'}",
-            f"Findings ({len(findings)}): {', '.join(f.finding_id for f in findings) or 'none'}",
-            f"Conflicts ({len(conflicts)}): {', '.join(f'{c.conflict_id}({c.resolution_status})' for c in conflicts) or 'none'}",
-            f"Decisions ({len(decisions)}): {', '.join(d.decision_id for d in decisions) or 'none'}",
-            f"Tool Executions ({len(tool_execs)}): {', '.join(e.execution_id for e in tool_execs[:20]) or 'none'}",
-            f"Cross-Agent Messages ({len(messages)}): {', '.join(m.message_id for m in messages) or 'none'}",
-            f"Owner Approvals ({len(approvals)}): {', '.join(a.approval_id for a in approvals) or 'none'}",
-        ]
-
-        dossier = DossierVersionRecord(
-            dossier_id=dossier_id,
-            verification_id=verification_id,
-            workflow_id=run.workflow_id,
-            business_id=run.business_id,
-            dossier_version=dossier_version,
-            graph_version=graph_version,
-            section_1_business_financial_overview="\n".join(sec1_lines),
-            section_2_verified_evidence="\n".join(sec2_lines),
-            section_3_qualified_evidence="\n".join(sec3_lines),
-            section_4_business_context_interpretation="\n".join(sec4_lines),
-            section_5_discrepancies_and_integrity="\n".join(sec5_lines),
-            section_6_evidence_gaps_and_limitations="\n".join(sec6_lines),
-            section_7_recommendations="\n".join(sec7_lines),
-            section_8_audit_traceability="\n".join(sec8_lines),
-            disclosure_included=True,
-            generated_at=now,
+    # Persist dossier row
+    try:
+        sess_uuid = uuid.UUID(session_id) if session_id else None
+    except Exception:
+        sess_uuid = None
+    db.add(
+        Dossier(
+            dossier_id=uuid.uuid4(),
+            user_id=uid,
+            session_id=sess_uuid,
+            scheme_code=scheme.scheme_code if scheme else None,
+            dossier_json=dossier.model_dump(exclude_none=True),
         )
-        self.db.add(dossier)
-        run.active_dossier_version = dossier_version
-        self.db.flush()
-        return dossier
+    )
+    db.commit()
 
-    def get_latest_dossier(self, *, verification_id: str) -> DossierVersionRecord | None:
-        return self.db.scalar(
-            select(DossierVersionRecord)
-            .where(DossierVersionRecord.verification_id == verification_id)
-            .order_by(desc(DossierVersionRecord.id))
-        )
+    return dossier

@@ -1,0 +1,30 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+.nidhara-login-root {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.nidhara-left-panel {
+  background: radial-gradient(circle at 50% 42%, #0e6b44 0%, #0b5d3b 38%, #073d26 100%);
+}
+
+.nidhara-cta-gradient {
+  background: linear-gradient(90deg, #0b5d3b 0%, #2E9E3E 100%);
+}
+
+.nidhara-cta-gradient:hover {
+  background: linear-gradient(90deg, #073d26 0%, #258533 100%);
+}
+
+.concentric-ring {
+  border: 1px solid rgba(227, 242, 234, 0.08);
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.phone-frame {
+  transform: rotate(-10deg) translateY(18px);
+  box-shadow:
+    0 30px 60px -12px rgba(3, 24, 15, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.14);
+}

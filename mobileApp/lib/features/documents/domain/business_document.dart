@@ -153,14 +153,106 @@ final documentVaultProvider =
 class DocumentVaultNotifier extends Notifier<List<BusinessDocument>> {
   @override
   List<BusinessDocument> build() {
+    ref.listen<WorkflowSessionState>(workflowSessionProvider, (prev, next) {
+      if (next.sessionId.isNotEmpty && prev?.sessionId != next.sessionId) {
+        syncFromBackend();
+      }
+    });
+    final sessionId = ref.read(workflowSessionProvider).sessionId;
+    if (sessionId.isNotEmpty) {
+      Future<void>.microtask(syncFromBackend);
+    }
     return const <BusinessDocument>[];
   }
 
   void addDocument(BusinessDocument doc) {
-    state = <BusinessDocument>[doc, ...state];
+    state = <BusinessDocument>[
+      doc,
+      ...state.where((existing) => existing.id != doc.id),
+    ];
   }
 
-  void syncFromBackend() {}
+  DocumentCategory _mapBackendCategory(String rawCategory) {
+    return switch (rawCategory.toUpperCase()) {
+      'BANK_STATEMENT' => DocumentCategory.bankStatement,
+      'INVOICE' => DocumentCategory.invoice,
+      'HANDWRITTEN_BILL' => DocumentCategory.handwrittenLedger,
+      _ => DocumentCategory.supplierBill,
+    };
+  }
+
+  DocumentProcessingState _mapProcessingState(String rawStatus) {
+    return switch (rawStatus.toUpperCase()) {
+      'PROCESSED' || 'COMPLETED' || 'SUCCEEDED' =>
+        DocumentProcessingState.processed,
+      'FAILED' || 'ERROR' => DocumentProcessingState.failed,
+      'NEEDS_REVIEW' => DocumentProcessingState.needsReview,
+      _ => DocumentProcessingState.uploading,
+    };
+  }
+
+  OcrExtractedFields? _parseOcrFields(
+    DocumentProcessingState processingState,
+    dynamic extracted,
+    String modelName,
+  ) {
+    if (processingState != DocumentProcessingState.processed ||
+        extracted is! Map<String, dynamic> ||
+        extracted.isEmpty) {
+      return null;
+    }
+    final rawAmount = extracted['total_amount'] ??
+        extracted['amount'] ??
+        extracted['grand_total'] ??
+        extracted['net_amount'];
+    final parsedAmount = rawAmount is num
+        ? rawAmount.toDouble()
+        : (double.tryParse(
+                (rawAmount ?? '').toString().replaceAll(RegExp(r'[^0-9.]'), ''),
+              ) ??
+              0);
+    final vendor = (extracted['vendor_name'] ??
+            extracted['supplier_name'] ??
+            extracted['seller_name'] ??
+            extracted['party_name'] ??
+            extracted['merchant_name'] ??
+            extracted['counterparty_name'] ??
+            '')
+        .toString()
+        .trim();
+    final docDate = (extracted['invoice_date'] ??
+            extracted['document_date'] ??
+            extracted['date'] ??
+            '')
+        .toString()
+        .trim();
+    final invRef = (extracted['invoice_number'] ??
+            extracted['reference_number'] ??
+            extracted['receipt_number'] ??
+            '')
+        .toString()
+        .trim();
+    if (vendor.isEmpty &&
+        parsedAmount <= 0 &&
+        docDate.isEmpty &&
+        invRef.isEmpty) {
+      return null;
+    }
+    return OcrExtractedFields(
+      vendorOrParty: vendor.isNotEmpty ? vendor : 'Unknown party',
+      amountInr: parsedAmount,
+      documentDate: docDate,
+      invoiceReference: invRef,
+      confidenceLabel: modelName,
+      isUserConfirmed: false,
+    );
+  }
+
+  Future<void> syncFromBackend() async {
+    // Backend /ingest/photo processes uploads synchronously and does not expose
+    // a document listing endpoint; local vault state holds uploaded records.
+    return;
+  }
 
   void confirmOcrFields(String docId, OcrExtractedFields confirmedFields) {
     state = state.map((doc) {
@@ -179,137 +271,76 @@ class DocumentVaultNotifier extends Notifier<List<BusinessDocument>> {
     state = state.where((d) => d.id != docId || !d.canDelete).toList();
   }
 
-  /// Uploads a document to POST /api/v1/intake/sessions/{sessionId}/documents.
-  /// Never marks a document as verified merely because upload succeeded.
+  /// Uploads a document/photo to `POST /ingest/photo` (`multipart/form-data`).
+  /// Processed synchronously by the backend LangGraph pipeline.
   Future<BusinessDocument?> uploadToBackend({
     required String filename,
     required List<int> bytes,
     required DocumentCategory category,
-    String backendCategory = 'OTHER',
+    String backendCategory = 'invoice_photo',
     ProgressCallback? onSendProgress,
     CancelToken? cancelToken,
   }) async {
-    if (!AppConfig.hasLiveBackend) return null;
+    if (ref.read(appModeProvider).isMock || !AppConfig.hasLiveBackend) {
+      return null;
+    }
     if (bytes.length > AppConfig.maxDocumentSizeBytes) {
       throw const ValidationFailure(
         'File exceeds maximum 10 MB upload limit.',
         code: 'FILE_TOO_LARGE',
       );
     }
-    final sessionId = await ref
+    final userId = await ref
         .read(workflowSessionProvider.notifier)
         .ensureSession();
-    if (sessionId == null || sessionId.isEmpty) {
+    if (userId == null || userId.isEmpty) {
       throw const NetworkFailure(
-        'Unable to start an intake session for document upload.',
-        code: 'NO_SESSION',
+        'Unable to create or restore business profile for document upload.',
+        code: 'NO_USER_ID',
       );
     }
 
+    final currentSessionId = ref.read(workflowSessionProvider).sessionId;
     final res = await ref
         .read(nidharaBackendServiceProvider)
-        .uploadDocument(
-          sessionId: sessionId,
+        .ingestPhoto(
+          userId: userId,
           filename: filename,
           bytes: bytes,
-          documentCategory: backendCategory,
+          sourceType: backendCategory == 'OTHER' ? 'invoice_photo' : backendCategory,
+          sessionId: currentSessionId.isNotEmpty ? currentSessionId : null,
           onSendProgress: onSendProgress,
           cancelToken: cancelToken,
         );
 
-    final docId = (res['document_id'] ?? res['id'] ?? filename).toString();
+    final returnedSid = res['session_id'];
+    if (returnedSid is String && returnedSid.isNotEmpty) {
+      ref.read(workflowSessionProvider.notifier).updateIds(sessionId: returnedSid);
+    }
+
+    final status = (res['status'] ?? 'completed').toString();
+    final docId = (res['last_created_node_id'] ?? filename).toString();
+    final procState = status == 'clarification_required'
+        ? DocumentProcessingState.needsReview
+        : DocumentProcessingState.processed;
     final doc = BusinessDocument(
       id: docId,
       title: filename,
       category: category,
       uploadedAt: DateTime.now(),
-      processingState: DocumentProcessingState.uploading,
+      processingState: procState,
       verificationState: DocumentVerificationState.selfReportedPending,
       evidenceTier: EvidenceTier.t3,
-      missingDetails: 'Uploaded to backend; awaiting Evidence Agent processing',
+      missingDetails: status == 'clarification_required'
+          ? 'Clarification required by Readiness Coach'
+          : 'Processed by backend LangGraph pipeline',
     );
     addDocument(doc);
     return doc;
   }
 
-  /// Refreshes document processing status from GET /api/v1/intake/sessions/{id}/documents/{doc_id}.
-  /// Uses the backend contract fields: `ocr_status` and `extraction_error`.
+  /// Photo ingestion is synchronous on the backend; no polling needed.
   Future<void> refreshDocumentStatus(String documentId) async {
-    if (!AppConfig.hasLiveBackend) return;
-    final sessionId = ref.read(workflowSessionProvider).sessionId;
-    if (sessionId.isEmpty) return;
-    final res = await ref
-        .read(nidharaBackendServiceProvider)
-        .getDocumentStatus(sessionId: sessionId, documentId: documentId);
-    final rawStatus = (res['ocr_status'] ?? res['status'] ?? '')
-        .toString()
-        .toUpperCase();
-    final nextProcessing = switch (rawStatus) {
-      'PROCESSED' || 'COMPLETED' || 'SUCCEEDED' =>
-        DocumentProcessingState.processed,
-      'FAILED' || 'ERROR' => DocumentProcessingState.failed,
-      'NEEDS_REVIEW' => DocumentProcessingState.needsReview,
-      _ => DocumentProcessingState.uploading,
-    };
-    final extractionError = res['extraction_error']?.toString();
-    final extracted = res['extracted_fields'];
-    OcrExtractedFields? parsedOcrFields;
-    if (nextProcessing == DocumentProcessingState.processed &&
-        extracted is Map<String, dynamic> &&
-        extracted.isNotEmpty) {
-      final rawAmount = extracted['total_amount'] ??
-          extracted['amount'] ??
-          extracted['grand_total'] ??
-          extracted['net_amount'];
-      final parsedAmount = rawAmount is num
-          ? rawAmount.toDouble()
-          : (double.tryParse(
-                  (rawAmount ?? '').toString().replaceAll(RegExp(r'[^0-9.]'), ''),
-                ) ??
-                0);
-      final vendor = (extracted['vendor_name'] ??
-              extracted['supplier_name'] ??
-              extracted['party_name'] ??
-              extracted['merchant_name'] ??
-              extracted['counterparty_name'] ??
-              '')
-          .toString()
-          .trim();
-      final docDate = (extracted['invoice_date'] ??
-              extracted['document_date'] ??
-              extracted['date'] ??
-              '')
-          .toString()
-          .trim();
-      final invRef = (extracted['invoice_number'] ??
-              extracted['reference_number'] ??
-              extracted['receipt_number'] ??
-              '')
-          .toString()
-          .trim();
-      final modelName = (res['extraction_model'] ?? 'Backend OCR').toString();
-      if (vendor.isNotEmpty || parsedAmount > 0 || docDate.isNotEmpty || invRef.isNotEmpty) {
-        parsedOcrFields = OcrExtractedFields(
-          vendorOrParty: vendor.isNotEmpty ? vendor : 'Unknown party',
-          amountInr: parsedAmount,
-          documentDate: docDate,
-          invoiceReference: invRef,
-          confidenceLabel: modelName,
-          isUserConfirmed: false,
-        );
-      }
-    }
-    state = state.map((doc) {
-      if (doc.id != documentId) return doc;
-      return doc.copyWith(
-        processingState: nextProcessing,
-        ocrFields: parsedOcrFields ?? doc.ocrFields,
-        missingDetails: (extractionError != null && extractionError.isNotEmpty)
-            ? extractionError
-            : (nextProcessing == DocumentProcessingState.processed
-                  ? 'OCR complete; awaiting Evidence Agent verification'
-                  : 'OCR status: ${rawStatus.isEmpty ? "PENDING" : rawStatus}'),
-      );
-    }).toList();
+    return;
   }
 }

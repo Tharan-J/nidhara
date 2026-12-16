@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useDemoMode } from "@/lib/demoMode";
+import { useAuth } from "@/lib/auth/AuthProvider";
 import {
   Activity,
   BarChart3,
@@ -21,6 +22,7 @@ import {
   Globe,
   HeartPulse,
   LayoutDashboard,
+  LogOut,
   Mic,
   Network,
   ScrollText,
@@ -47,7 +49,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "Control Centre",
     items: [
-      { label: "Dashboard", href: "/", icon: LayoutDashboard },
+      { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
       { label: "MSME Management", href: "/business/users", icon: Building2 },
       { label: "Evidence & Verification", href: "/operations/graph", icon: GitBranch },
       { label: "AI Agent Monitoring", href: "/operations/agents", icon: Cpu },
@@ -83,8 +85,8 @@ function DemoModeSelector() {
 
 
 const SECTION_TABS: Record<string, { label: string; href: string }[]> = {
-  "/": [
-    { label: "Executive Dashboard", href: "/" },
+  "/admin": [
+    { label: "Executive Dashboard", href: "/admin" },
     { label: "Business & Product", href: "/business" },
     { label: "Agent Operations", href: "/operations" },
   ],
@@ -123,7 +125,7 @@ function getPrimarySectionHref(pathname: string): string {
   for (const [sectionHref, tabs] of Object.entries(SECTION_TABS)) {
     if (tabs.some((t) => t.href === pathname)) return sectionHref;
   }
-  return "/";
+  return "/admin";
 }
 
 function getSectionTabs(pathname: string) {
@@ -138,8 +140,15 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [dateRange, setDateRange] = useState("30d");
+
+  const handleLogout = () => {
+    logout();
+    router.replace("/login");
+  };
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -240,14 +249,26 @@ export function AdminShell({
             </button>
             <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
               <div className="h-7 w-7 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-700">
-                AD
+                {user?.name ? user.name.slice(0, 2).toUpperCase() : "AD"}
               </div>
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-medium text-slate-900 leading-none">
-                  Admin
+                  {user?.name ?? "Admin"}
                 </p>
-                <p className="text-[10px] text-slate-500">Internal Ops</p>
+                <p className="text-[10px] text-slate-500">
+                  {user?.role ?? "Internal Ops"}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                aria-label="Sign out"
+                className="ml-1 inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Logout</span>
+              </button>
             </div>
           </div>
         </header>

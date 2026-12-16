@@ -1,8 +1,22 @@
-  
-  import { test, expect } from "@playwright/test";
+
+import { test, expect } from "@playwright/test";
 
 test("Scheme Management Demo Mode: Eligibility stats and input-dependent What-if simulation", async ({ page }) => {
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "nidhara_prototype_session",
+      JSON.stringify({
+        user: {
+          email: "admin@nidhara.in",
+          name: "Tharan J",
+          role: "TharanJ",
+          isPrototype: true,
+        },
+        authenticatedAt: new Date().toISOString(),
+      })
+    );
+  });
+  await page.goto("/admin", { waitUntil: "networkidle" });
   const toggle = page.getByRole("button", { name: /Live Mode|Demo Mode/i });
   if ((await toggle.textContent())?.includes("Live Mode")) {
     await toggle.click();

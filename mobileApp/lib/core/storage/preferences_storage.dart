@@ -115,6 +115,17 @@ class PreferencesStorage {
   static const _sessionIdKey = 'nidhara_session_id';
   static const _businessIdKey = 'nidhara_business_id';
   static const _workflowIdKey = 'nidhara_workflow_id';
+  static const _appModeKey = 'nidhara_app_mode';
+
+  Future<String?> getAppMode() async {
+    final prefs = await _prefs();
+    return prefs?.getString(_appModeKey);
+  }
+
+  Future<void> setAppMode(String mode) async {
+    final prefs = await _prefs();
+    await prefs?.setString(_appModeKey, mode);
+  }
 
   Future<String?> getSessionId() async {
     final prefs = await _prefs();

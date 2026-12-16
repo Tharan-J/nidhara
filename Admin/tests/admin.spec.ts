@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const ALL_ROUTES = [
-  "/",
+  "/admin",
   "/admin/approvals",
   "/admin/budgets",
   "/admin/models",
@@ -36,6 +36,21 @@ test("all admin routes render without console errors or horizontal overflow", as
   });
 
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => {
+    window.localStorage.setItem(
+      "nidhara_prototype_session",
+      JSON.stringify({
+        user: {
+          email: "admin@nidhara.in",
+          name: "Tharan J",
+          role: "TharanJ",
+          isPrototype: true,
+        },
+        authenticatedAt: new Date().toISOString(),
+      })
+    );
+  });
   for (const route of ALL_ROUTES) {
     const resp = await page.goto(route, { waitUntil: "domcontentloaded" });
     expect(resp?.status(), `Route ${route} status`).toBe(200);
@@ -48,8 +63,25 @@ test("all admin routes render without console errors or horizontal overflow", as
   expect(errors).toEqual([]);
 });
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "nidhara_prototype_session",
+      JSON.stringify({
+        user: {
+          email: "admin@nidhara.in",
+          name: "Tharan J",
+          role: "TharanJ",
+          isPrototype: true,
+        },
+        authenticatedAt: new Date().toISOString(),
+      })
+    );
+  });
+});
+
 test("Demo Mode toggle persists across navigation and reload", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   const toggle = page.getByRole("button", { name: /Live Mode|Demo Mode/i });
   await expect(toggle).toHaveText("Live Mode");
   await toggle.click();
@@ -94,7 +126,7 @@ test("What-if simulation form renders mocked result without mutating", async ({ 
 });
 
 test("Sidebar displays exactly six primary navigation sections", async ({ page }) => {
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/admin", { waitUntil: "domcontentloaded" });
   const navLinks = page.locator("aside nav a");
   await expect(navLinks).toHaveCount(6);
   for (const label of [

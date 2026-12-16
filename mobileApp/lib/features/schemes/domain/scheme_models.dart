@@ -197,8 +197,16 @@ class SchemeCatalogueItem {
       implementingAgency: json['implementing_agency'] as String? ?? '',
       schemeType: json['scheme_type'] as String? ?? '',
       whoApplies: json['who_applies'] as String? ?? '',
-      creditFacilityMaxRaw: json['credit_facility_max_raw'] as String?,
-      subsidyRateRaw: json['subsidy_rate_raw'] as String?,
+      creditFacilityMaxRaw:
+          json['credit_facility_max_raw'] as String? ??
+          (json['credit_facility_max_inr'] != null
+              ? '₹${json['credit_facility_max_inr']}'
+              : null),
+      subsidyRateRaw:
+          json['subsidy_rate_raw'] as String? ??
+          (json['subsidy_rate_pct'] != null
+              ? '${json['subsidy_rate_pct']}%'
+              : null),
       collateralRule: json['collateral_rule'] as String?,
       officialSourceUrl: json['official_source_url'] as String?,
       applicationProcedure: json['application_procedure'] as String?,
@@ -209,7 +217,16 @@ class SchemeCatalogueItem {
       eligibilityRules: (json['eligibility_rules'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
-          const <String>[],
+          ((json['eligibility_rules_json'] is List)
+              ? (json['eligibility_rules_json'] as List)
+                  .whereType<Map>()
+                  .map((e) => '${e['label'] ?? e['field'] ?? ''}: ${e['value'] ?? ''}')
+                  .toList()
+              : (json['eligibility_rules_json'] is Map)
+              ? (json['eligibility_rules_json'] as Map).entries
+                  .map((e) => '${e.key}: ${e.value}')
+                  .toList()
+              : const <String>[]),
     );
   }
 }
@@ -269,17 +286,33 @@ class SchemeCatalogueNotifier extends Notifier<SchemeCatalogueState> {
       selectedCategory: category,
       clearCategory: category == null,
     );
-    if (!AppConfig.hasLiveBackend) {
+    if (ref.read(appModeProvider).isMock || !AppConfig.hasLiveBackend) {
       state = state.copyWith(isLoading: false);
       return;
     }
     try {
       final backend = ref.read(nidharaBackendServiceProvider);
-      final res = await backend.listSchemes(query: query, schemeType: category);
-      final rawList = res['schemes'] as List<dynamic>? ?? <dynamic>[];
-      final items = rawList
-          .map((e) => SchemeCatalogueItem.fromJson(e as Map<String, dynamic>))
+      final rawList = await backend.listSchemes();
+      var items = rawList
+          .map((e) => SchemeCatalogueItem.fromJson(e))
           .toList();
+      if (category != null && category.trim().isNotEmpty) {
+        final cat = category.trim().toLowerCase();
+        items = items
+            .where((s) => s.schemeType.toLowerCase() == cat)
+            .toList();
+      }
+      if (query != null && query.trim().isNotEmpty) {
+        final q = query.trim().toLowerCase();
+        items = items
+            .where(
+              (s) =>
+                  s.schemeName.toLowerCase().contains(q) ||
+                  s.schemeCode.toLowerCase().contains(q) ||
+                  s.schemeType.toLowerCase().contains(q),
+            )
+            .toList();
+      }
       state = state.copyWith(schemes: items, isLoading: false);
     } catch (e) {
       state = state.copyWith(

@@ -1,103 +1,35 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: nidhara-postgres
+  db:
+    image: postgres:16
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-nidhara}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nidhara}
-      POSTGRES_DB: ${POSTGRES_DB:-nidhara_evidence}
-    ports:
-      - "${POSTGRES_HOST_PORT:-5433}:5432"
+      POSTGRES_USER: nidhara
+      POSTGRES_PASSWORD: nidhara_dev_password
+      POSTGRES_DB: nidhara
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nidhara -d nidhara_evidence"]
+      test: ["CMD-SHELL", "pg_isready -U nidhara -d nidhara"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  neo4j:
-    image: neo4j:5.26-community
-    container_name: nidhara-neo4j
-    environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-nidhara_neo4j_password}
-      NEO4J_PLUGINS: '[]'
-    ports:
-      - "7474:7474"
-      - "7687:7687"
-    volumes:
-      - neo4j_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474 || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
   api:
-    build: .
-    container_name: nidhara-evidence-api
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://nidhara:nidhara@postgres:5432/nidhara_evidence
-      NEO4J_URI: bolt://neo4j:7687
-      NEO4J_USER: neo4j
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-nidhara_neo4j_password}
-      INTAKE_STORAGE_DIR: /data/intake_documents
-    volumes:
-      - intake_storage:/data/intake_documents
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "8000:8000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      neo4j:
-        condition: service_healthy
-    command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
-
-  worker:
-    build: .
-    container_name: nidhara-case-worker
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+psycopg://nidhara:nidhara@postgres:5432/nidhara_evidence
-      NEO4J_URI: bolt://neo4j:7687
-      NEO4J_USER: neo4j
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-nidhara_neo4j_password}
+      DATABASE_URL: postgresql://nidhara:nidhara_dev_password@db:5432/nidhara
+      LITELLM_LOG: INFO
     depends_on:
-      postgres:
+      db:
         condition: service_healthy
-      neo4j:
-        condition: service_healthy
-      api:
-        condition: service_started
-    command: python -m app.workers.case_worker
-
-  intake_worker:
-    build: .
-    container_name: nidhara-intake-worker
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+psycopg://nidhara:nidhara@postgres:5432/nidhara_evidence
-      NEO4J_URI: bolt://neo4j:7687
-      NEO4J_USER: neo4j
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-nidhara_neo4j_password}
-      INTAKE_STORAGE_DIR: /data/intake_documents
     volumes:
-      - intake_storage:/data/intake_documents
-    depends_on:
-      postgres:
-        condition: service_healthy
-      neo4j:
-        condition: service_healthy
-      api:
-        condition: service_started
-    command: python -m app.workers.intake_worker
+      - media_data:/app/media
 
 volumes:
-  postgres_data:
-  neo4j_data:
-  intake_storage:
+  pgdata:
+  media_data:

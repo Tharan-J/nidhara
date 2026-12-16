@@ -1,30 +1,13 @@
-"""Database engine and session factory."""
-
-from collections.abc import Generator
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker, Session
+from app.core.config import settings
 
-from app.core.config import get_settings
-
-_settings = get_settings()
-
-engine = create_engine(
-    _settings.database_url,
-    pool_pre_ping=True,
-    future=True,
-)
-
-SessionLocal = sessionmaker(
-    bind=engine,
-    autocommit=False,
-    autoflush=False,
-    expire_on_commit=False,
-)
+engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def get_db() -> Generator[Session, None, None]:
-    """FastAPI dependency yielding a database session."""
-    db = SessionLocal()
+def get_db():
+    db: Session = SessionLocal()
     try:
         yield db
     finally:

@@ -57,5 +57,14 @@ Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
 
+# Next.js & Playwright
+**/.next/
 Admin/.next/
 Admin/test-results/
+Admin/playwright-report/
+
+# Flutter / Android build artifacts
+mobileApp/build/
+mobileApp/.dart_tool/
+mobileApp/android/build/
+mobileApp/android/.gradle/

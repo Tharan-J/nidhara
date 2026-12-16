@@ -11,6 +11,7 @@ import '../../../business_ledger/domain/ledger_entry.dart';
 import '../../../business_profile/domain/business_profile.dart';
 import '../../../documents/domain/business_document.dart';
 import '../../../financial_evidence/domain/financial_evidence_models.dart';
+import '../../data/repositories/demo_voice_repository.dart';
 import '../../data/repositories/remote_voice_repository.dart';
 import '../../data/services/audio_playback_service.dart';
 import '../../data/services/audio_recorder_service.dart';
@@ -21,12 +22,23 @@ import '../../domain/usecases/voice_action_router.dart';
 final remoteVoiceRepositoryProvider = Provider<RemoteVoiceRepository>((ref) {
   return RemoteVoiceRepository(
     backendService: ref.watch(nidharaBackendServiceProvider),
-    ensureSession: () =>
+    ensureUserId: () =>
         ref.read(workflowSessionProvider.notifier).ensureSession(),
+    getSessionId: () => ref.read(workflowSessionProvider).sessionId,
+    onSessionId: (sid) =>
+        ref.read(workflowSessionProvider.notifier).updateIds(sessionId: sid),
   );
 });
 
+final demoVoiceRepositoryProvider = Provider<DemoVoiceRepository>((ref) {
+  return DemoVoiceRepository();
+});
+
 final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
+  final mode = ref.watch(appModeProvider);
+  if (mode.isMock) {
+    return ref.watch(demoVoiceRepositoryProvider);
+  }
   return ref.watch(remoteVoiceRepositoryProvider);
 });
 
@@ -82,7 +94,19 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
   @override
   VoiceSessionState build() {
     final lang = ref.watch(languageProvider);
-    final isTamil = lang.code == 'ta';
+    final session = ref.watch(appSessionProvider);
+    final ownerName = session.ownerName?.trim();
+    final greetingPrefix = (ownerName != null && ownerName.isNotEmpty)
+        ? '${lang.greeting}, $ownerName!'
+        : '${lang.greeting}!';
+    final welcomeText = switch (lang.code) {
+      'ta' =>
+        '$greetingPrefix நான் நிதாரா. உங்கள் விற்பனை, செலவுகள், பில்கள் அல்லது அரசுத் திட்டங்கள் பற்றி இயல்பாகப் பேசுங்கள்.',
+      'en' =>
+        '$greetingPrefix I am NIDHARA. Speak naturally about today’s sales, expenses, bills, or schemes you can prepare for.',
+      _ => '$greetingPrefix ${lang.previewPhrase}',
+    };
+
     return VoiceSessionState(
       phase: VoiceSessionPhase.idle,
       amplitudes: const <double>[0.2, 0.3, 0.25, 0.35, 0.25, 0.3, 0.2, 0.25],
@@ -90,9 +114,7 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
         VoiceMessage(
           id: 'welcome-msg',
           role: VoiceSpeakerRole.assistant,
-          text: isTamil
-              ? 'வணக்கம்! நான் நிதாரா. உங்கள் விற்பனை, செலவுகள், பில்கள் அல்லது அரசுத் திட்டங்கள் பற்றி இயல்பாகப் பேசுங்கள்.'
-              : 'Vanakkam! I am NIDHARA. Speak naturally about today’s sales, expenses, bills, or schemes you can prepare for.',
+          text: welcomeText,
           timestamp: DateTime(2026, 12, 1, 18, 0),
           isSimulated: true,
         ),
@@ -473,8 +495,9 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     final pending = state.attachments.where((a) => a.status == AttachmentStatus.pending || a.status == AttachmentStatus.error).toList();
     if (pending.isEmpty) return;
 
-    final sessionId = await ref.read(workflowSessionProvider.notifier).ensureSession();
-    if (sessionId == null || sessionId.isEmpty) return;
+    if (ref.read(appModeProvider).isMock) return;
+    final userId = await ref.read(workflowSessionProvider.notifier).ensureSession();
+    if (userId == null || userId.isEmpty) return;
 
     for (final item in pending) {
       state = state.copyWith(
@@ -485,11 +508,13 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
 
       try {
         final backendService = ref.read(nidharaBackendServiceProvider);
-        await backendService.uploadDocument(
-          sessionId: sessionId,
-          filename: item.filename,
+        final currentSessionId = ref.read(workflowSessionProvider).sessionId;
+        final res = await backendService.ingestPhoto(
+          userId: userId,
           bytes: item.bytes,
-          uploadSource: 'VOICE_ASSISTANT_ATTACHMENT',
+          filename: item.filename,
+          sourceType: 'invoice_photo',
+          sessionId: currentSessionId.isNotEmpty ? currentSessionId : null,
           onSendProgress: (sent, total) {
             if (total <= 0) return;
             final prog = (sent / total).clamp(0.0, 1.0);
@@ -500,6 +525,10 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
             );
           },
         );
+        final returnedSid = res['session_id'];
+        if (returnedSid is String && returnedSid.isNotEmpty) {
+          ref.read(workflowSessionProvider.notifier).updateIds(sessionId: returnedSid);
+        }
 
         state = state.copyWith(
           attachments: state.attachments.map((a) {

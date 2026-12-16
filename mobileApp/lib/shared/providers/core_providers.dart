@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/app_mode.dart';
 import '../../core/localization/supported_language.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/network/api_client.dart';
@@ -29,6 +30,31 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 final nidharaBackendServiceProvider = Provider<NidharaBackendService>((ref) {
   return NidharaBackendService(apiClient: ref.watch(apiClientProvider));
 });
+
+/// Centralized application mode provider (`AppMode.live` vs `AppMode.mock`).
+final appModeProvider = NotifierProvider<AppModeNotifier, AppMode>(
+  AppModeNotifier.new,
+);
+
+class AppModeNotifier extends Notifier<AppMode> {
+  @override
+  AppMode build() => AppConfig.demoModeEnabled ? AppMode.mock : AppMode.live;
+
+  Future<void> hydrate() async {
+    final saved = await ref.read(preferencesStorageProvider).getAppMode();
+    if (saved != null) {
+      state = AppMode.fromStorage(saved);
+    } else {
+      state = AppConfig.demoModeEnabled ? AppMode.mock : AppMode.live;
+    }
+  }
+
+  Future<void> setMode(AppMode mode) async {
+    state = mode;
+    await ref.read(preferencesStorageProvider).setAppMode(mode.name);
+    ref.read(appSessionProvider.notifier).setDemoMode(mode.isMock);
+  }
+}
 
 /// Global connectivity simulation / state flag so offline fallback UI can be
 /// exercised reliably even when the live device has or lacks internet.
@@ -85,7 +111,7 @@ class LanguageNotifier extends Notifier<SupportedLanguage> {
 class AppSessionState {
   const AppSessionState({
     this.initialized = false,
-    this.languageSelected = false,
+    this.languageSelected = true,
     this.onboardingCompleted = false,
     this.signedIn = false,
     this.consentCompleted = false,
@@ -94,6 +120,8 @@ class AppSessionState {
     this.spokenGuidanceEnabled = true,
     this.highContrastMode = false,
     this.phoneMasked,
+    this.ownerName,
+    this.ownerGender,
   });
 
   final bool initialized;
@@ -106,6 +134,8 @@ class AppSessionState {
   final bool spokenGuidanceEnabled;
   final bool highContrastMode;
   final String? phoneMasked;
+  final String? ownerName;
+  final String? ownerGender;
 
   AppSessionState copyWith({
     bool? initialized,
@@ -118,6 +148,8 @@ class AppSessionState {
     bool? spokenGuidanceEnabled,
     bool? highContrastMode,
     String? phoneMasked,
+    String? ownerName,
+    String? ownerGender,
   }) {
     return AppSessionState(
       initialized: initialized ?? this.initialized,
@@ -132,6 +164,8 @@ class AppSessionState {
           spokenGuidanceEnabled ?? this.spokenGuidanceEnabled,
       highContrastMode: highContrastMode ?? this.highContrastMode,
       phoneMasked: phoneMasked ?? this.phoneMasked,
+      ownerName: ownerName ?? this.ownerName,
+      ownerGender: ownerGender ?? this.ownerGender,
     );
   }
 }
@@ -159,27 +193,33 @@ class AppSessionNotifier extends Notifier<AppSessionState> {
           .read(languageProvider.notifier)
           .selectLanguage(SupportedLanguage.fromCode(savedLang));
     }
+    await ref.read(appModeProvider.notifier).hydrate();
+    final isMock = ref.read(appModeProvider).isMock;
     final onboarding = await prefs.isOnboardingCompleted();
     final signedIn = await prefs.isSignedIn();
     final consent = await prefs.isConsentCompleted();
     final autoPlay = await prefs.getAutoPlayAudio();
     final spokenGuidance = await prefs.getSpokenGuidance();
+    final savedName = await prefs.getUserName();
+    final savedGender = await prefs.getGender();
 
     AppLogger.info('INIT', 'AUTH_STATE_RESTORED signedIn=$signedIn');
     AppLogger.info('INIT', 'CONSENT_STATE_RESTORED consent=$consent');
 
-    if (AppConfig.hasLiveBackend && signedIn && consent) {
+    if (!isMock && AppConfig.hasLiveBackend && signedIn && consent) {
       await ref.read(workflowSessionProvider.notifier).restoreFromStorage();
     }
 
     state = state.copyWith(
       initialized: true,
-      languageSelected: savedLang != null,
+      languageSelected: true,
       onboardingCompleted: onboarding,
       signedIn: signedIn,
       consentCompleted: consent,
       autoPlayVoiceResponses: autoPlay,
       spokenGuidanceEnabled: spokenGuidance,
+      ownerName: savedName,
+      ownerGender: savedGender,
     );
     } finally {
       _isInitializing = false;
@@ -194,9 +234,18 @@ class AppSessionNotifier extends Notifier<AppSessionState> {
     state = state.copyWith(languageSelected: true);
   }
 
-  Future<void> completeOnboarding() async {
-    await ref.read(preferencesStorageProvider).setOnboardingCompleted(true);
-    state = state.copyWith(onboardingCompleted: true);
+  void setDemoMode(bool isDemo) {
+    state = state.copyWith(isDemoMode: isDemo);
+  }
+
+  Future<void> completeOnboarding({String? name, String? gender}) async {
+    final prefs = ref.read(preferencesStorageProvider);
+    await prefs.setOnboardingCompleted(true);
+    state = state.copyWith(
+      onboardingCompleted: true,
+      ownerName: name ?? state.ownerName,
+      ownerGender: gender ?? state.ownerGender,
+    );
   }
 
   Future<void> completeSignIn(String mobileNumber) async {
@@ -310,99 +359,95 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
     if (workflowId.isNotEmpty) await prefs.setWorkflowId(workflowId);
   }
 
-  /// Restores a previously persisted session from PreferencesStorage and
-  /// validates it against GET /api/v1/intake/sessions/{sessionId}.
+  /// Restores previously persisted `businessId` (`user_id` UUID) and `sessionId`
+  /// from PreferencesStorage in Live Mode.
   Future<bool> restoreFromStorage() async {
-    if (!AppConfig.hasLiveBackend) return false;
-    AppLogger.info('RESTORE', 'RESTORE_SESSION_STARTED');
-    final prefs = ref.read(preferencesStorageProvider);
-    final savedSessionId = await prefs.getSessionId();
-    if (savedSessionId == null || savedSessionId.isEmpty) return false;
-    AppLogger.info('RESTORE', 'STORED_SESSION_FOUND');
-    return resumeSession(savedSessionId);
-  }
-
-  /// Validates and resumes an existing backend session by ID without creating
-  /// a new session or making AI calls.
-  Future<bool> resumeSession(String sessionId) async {
-    if (!AppConfig.hasLiveBackend || sessionId.trim().isEmpty) return false;
-    final trimmed = sessionId.trim();
-    state = state.copyWith(isLoading: true, errorMessage: null);
-    try {
-      AppLogger.info('RESTORE', 'BACKEND_SESSION_FETCH_STARTED');
-      final res = await ref
-          .read(nidharaBackendServiceProvider)
-          .getIntakeSession(sessionId: trimmed, includeHistory: false);
-      AppLogger.info('RESTORE', 'BACKEND_SESSION_FETCH_SUCCEEDED');
-      final sid = (res['session_id'] ?? trimmed).toString();
-      final bid = (res['business_id'] ?? '').toString();
-      final wid = (res['workflow_id'] ?? '').toString();
-      final status = (res['status'] ?? 'ACTIVE').toString();
-      await _persistIds(sessionId: sid, businessId: bid, workflowId: wid);
-      state = state.copyWith(
-        businessId: bid,
-        sessionId: sid,
-        workflowId: wid,
-        intakeStatus: status,
-        isLoading: false,
-      );
-      return true;
-    } catch (e) {
-      AppLogger.warn('RESTORE', 'RESTORE_SESSION_FAILED');
-      await ref.read(preferencesStorageProvider).clearWorkflowSession();
-      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+    if (ref.read(appModeProvider).isMock || !AppConfig.hasLiveBackend) {
       return false;
     }
+    AppLogger.info('RESTORE', 'RESTORE_SESSION_STARTED');
+    final prefs = ref.read(preferencesStorageProvider);
+    final savedBusinessId = await prefs.getBusinessId();
+    final savedSessionId = await prefs.getSessionId();
+    if (savedBusinessId == null || savedBusinessId.isEmpty) return false;
+    AppLogger.info('RESTORE', 'STORED_USER_ID_FOUND');
+    state = state.copyWith(
+      businessId: savedBusinessId,
+      sessionId: savedSessionId ?? '',
+      intakeStatus: 'ACTIVE',
+      isLoading: false,
+    );
+    return true;
   }
 
-  /// Creates an intake session on the live backend if one is not yet active.
-  /// Concurrent calls share the same in-flight future to prevent duplicates.
-  Future<String?> ensureSession({String? businessId}) {
-    if (!AppConfig.hasLiveBackend) return Future<String?>.value(null);
-    if (state.sessionId.isNotEmpty) {
-      return Future<String?>.value(state.sessionId);
+  /// Resumes a local session ID in Live Mode.
+  Future<bool> resumeSession(String sessionId) async {
+    if (ref.read(appModeProvider).isMock ||
+        !AppConfig.hasLiveBackend ||
+        sessionId.trim().isEmpty) {
+      return false;
     }
-    return _inFlightEnsure ??= _doEnsureSession(businessId: businessId)
-        .whenComplete(() => _inFlightEnsure = null);
+    state = state.copyWith(sessionId: sessionId.trim(), isLoading: false);
+    await ref.read(preferencesStorageProvider).setSessionId(sessionId.trim());
+    return true;
   }
 
-  Future<String?> _doEnsureSession({String? businessId}) async {
+  /// Ensures a canonical PostgreSQL UUID `user_id` exists via `POST /business`
+  /// in Live Mode. Returns `businessId` (`user_id`) or `null` on failure.
+  Future<String?> ensureSession({String? businessId, String? sector}) {
+    if (ref.read(appModeProvider).isMock || !AppConfig.hasLiveBackend) {
+      return Future<String?>.value(null);
+    }
+    if (state.businessId.isNotEmpty) {
+      return Future<String?>.value(state.businessId);
+    }
+    return _inFlightEnsure ??= _doEnsureSession(
+      businessId: businessId,
+      sector: sector,
+    ).whenComplete(() => _inFlightEnsure = null);
+  }
+
+  Future<String?> _doEnsureSession({
+    String? businessId,
+    String? sector,
+  }) async {
     final restored = await restoreFromStorage();
-    if (restored && state.sessionId.isNotEmpty) {
-      return state.sessionId;
+    if (restored && state.businessId.isNotEmpty) {
+      return state.businessId;
     }
 
-    final resolvedBusinessId = (businessId != null && businessId.isNotEmpty)
-        ? businessId
-        : (state.businessId.isNotEmpty
-              ? state.businessId
-              : 'biz-mobile-${DateTime.now().millisecondsSinceEpoch}');
-    final lang = ref.read(languageProvider).bcp47Code;
+    final prefs = ref.read(preferencesStorageProvider);
+    final ownerName =
+        ref.read(appSessionProvider).ownerName ??
+        await prefs.getUserName() ??
+        'Nidhara Business';
+    final resolvedSector = (sector != null && sector.trim().isNotEmpty)
+        ? sector.trim()
+        : 'Retail';
 
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final res = await ref
           .read(nidharaBackendServiceProvider)
-          .createIntakeSession(
-            businessId: resolvedBusinessId,
-            preferredLanguage: lang,
+          .createBusiness(
+            userId: (businessId != null && businessId.isNotEmpty)
+                ? businessId
+                : null,
+            name: ownerName,
+            sector: resolvedSector,
           );
-      final sid = (res['session_id'] ?? res['id'] ?? '').toString();
-      final wid = (res['workflow_id'] ?? '').toString();
-      final status = (res['status'] ?? 'ACTIVE').toString();
+      final uid = (res['user_id'] ?? '').toString();
       await _persistIds(
-        sessionId: sid,
-        businessId: resolvedBusinessId,
-        workflowId: wid,
+        sessionId: state.sessionId,
+        businessId: uid,
+        workflowId: state.workflowId,
       );
       state = state.copyWith(
-        businessId: resolvedBusinessId,
-        sessionId: sid,
-        workflowId: wid.isNotEmpty ? wid : state.workflowId,
-        intakeStatus: status,
+        businessId: uid,
+        intakeStatus: 'ACTIVE',
         isLoading: false,
       );
-      return sid.isNotEmpty ? sid : null;
+      return uid.isNotEmpty ? uid : null;
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
       return null;
@@ -417,10 +462,14 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
     String? caseId,
     String? intakeStatus,
   }) {
+    final nextBid = businessId ?? state.businessId;
+    final nextSid = sessionId ?? state.sessionId;
+    final nextWid = workflowId ?? state.workflowId;
+    _persistIds(sessionId: nextSid, businessId: nextBid, workflowId: nextWid);
     state = state.copyWith(
-      businessId: businessId ?? state.businessId,
-      sessionId: sessionId ?? state.sessionId,
-      workflowId: workflowId ?? state.workflowId,
+      businessId: nextBid,
+      sessionId: nextSid,
+      workflowId: nextWid,
       verificationId: verificationId ?? state.verificationId,
       caseId: caseId ?? state.caseId,
       intakeStatus: intakeStatus ?? state.intakeStatus,
@@ -428,18 +477,30 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
   }
 
   Future<void> submitIntake() async {
-    if (!AppConfig.hasLiveBackend || state.sessionId.isEmpty) return;
+    if (ref.read(appModeProvider).isMock ||
+        !AppConfig.hasLiveBackend ||
+        state.businessId.isEmpty) {
+      return;
+    }
     if (state.isLoading || state.intakeStatus == 'SUBMITTED') return;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final res = await ref
           .read(nidharaBackendServiceProvider)
-          .submitIntakeSession(sessionId: state.sessionId);
-      final wid = (res['workflow_id'] ?? state.workflowId).toString();
-      final status = (res['status'] ?? 'SUBMITTED').toString();
+          .queryLsp(
+            userId: state.businessId,
+            statedPurpose: 'working capital or business growth',
+            sessionId: state.sessionId.isNotEmpty ? state.sessionId : null,
+          );
+      final sid = (res['session_id'] ?? state.sessionId).toString();
+      await _persistIds(
+        sessionId: sid,
+        businessId: state.businessId,
+        workflowId: state.workflowId,
+      );
       state = state.copyWith(
-        workflowId: wid,
-        intakeStatus: status,
+        sessionId: sid,
+        intakeStatus: 'SUBMITTED',
         isLoading: false,
       );
     } catch (e) {

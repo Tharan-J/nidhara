@@ -3,22 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/authentication/presentation/profile_setup_screen.dart';
-import '../../features/business_ledger/presentation/daily_ledger_screen.dart';
+import '../../features/business_ledger/presentation/money_history_screen.dart';
+import '../../features/business_ledger/presentation/money_tab_screen.dart';
 import '../../features/business_profile/presentation/business_profile_screen.dart';
 import '../../features/consent/presentation/consent_screen.dart';
 import '../../features/credit_journey/presentation/credit_journey_screen.dart';
-import '../../features/documents/presentation/document_capture_screen.dart';
-import '../../features/documents/presentation/document_vault_screen.dart';
-import '../../features/financial_dossier/presentation/application_approval_screen.dart';
-import '../../features/financial_dossier/presentation/business_report_screen.dart';
-import '../../features/financial_evidence/presentation/evidence_graph_screen.dart';
-import '../../features/financial_evidence/presentation/financial_evidence_explorer_screen.dart';
-import '../../features/financial_evidence/presentation/income_floor_proof_screen.dart';
+import '../../features/credit_journey/presentation/credit_tab_screen.dart';
 import '../../features/home/presentation/home_dashboard_screen.dart';
-import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/onboarding/presentation/language_selection_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
-import '../../features/schemes/presentation/schemes_screen.dart';
+import '../../features/schemes/presentation/scheme_detail_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/voice_assistant/presentation/screens/voice_assistant_screen.dart';
@@ -30,6 +24,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppRoutes.splash,
     routes: <RouteBase>[
+      // Retained Onboarding Flow
       GoRoute(
         path: AppRoutes.splash,
         builder: (context, state) => const SplashScreen(),
@@ -66,6 +61,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
+
+      // 4-Tab Main Navigation Shell (Google Stitch Architecture: Home, Money, Credit, Profile)
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return MainShellScreen(navigationShell: navigationShell);
@@ -82,74 +79,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                path: AppRoutes.schemes,
-                builder: (context, state) => const SchemesScreen(),
+                path: AppRoutes.money,
+                builder: (context, state) => const MoneyTabScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                path: AppRoutes.voiceAssistant,
-                builder: (context, state) => const VoiceAssistantScreen(),
+                path: AppRoutes.credit,
+                builder: (context, state) => const CreditTabScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                path: AppRoutes.documents,
-                builder: (context, state) => const DocumentVaultScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: AppRoutes.creditJourney,
-                builder: (context, state) => const CreditJourneyScreen(),
+                path: AppRoutes.businessProfile,
+                builder: (context, state) => const BusinessProfileScreen(),
               ),
             ],
           ),
         ],
       ),
+
+      // Retained Primary Voice Assistant Flow
       GoRoute(
         path: AppRoutes.voiceAssistant,
         pageBuilder: (context, state) =>
             _nidharaPage(context, state, const VoiceAssistantScreen()),
       ),
+
+      // Detail Workflows matching Google Stitch Design Export
       GoRoute(
-        path: AppRoutes.businessProfile,
+        path: AppRoutes.settings,
         pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const BusinessProfileScreen()),
+            _nidharaPage(context, state, const SettingsScreen()),
       ),
       GoRoute(
-        path: AppRoutes.dailyLedger,
+        path: AppRoutes.moneyHistory,
         pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const DailyLedgerScreen()),
-      ),
-      GoRoute(
-        path: AppRoutes.documentCapture,
-        pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const DocumentCaptureScreen()),
-      ),
-      GoRoute(
-        path: AppRoutes.evidenceExplorer,
-        pageBuilder: (context, state) => _nidharaPage(
-          context,
-          state,
-          const FinancialEvidenceExplorerScreen(),
-        ),
-      ),
-      GoRoute(
-        path: AppRoutes.evidenceGraph,
-        pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const EvidenceGraphScreen()),
-      ),
-      GoRoute(
-        path: AppRoutes.incomeFloor,
-        pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const IncomeFloorProofScreen()),
+            _nidharaPage(context, state, const MoneyHistoryScreen()),
       ),
       GoRoute(
         path: AppRoutes.creditJourney,
@@ -157,24 +127,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             _nidharaPage(context, state, const CreditJourneyScreen()),
       ),
       GoRoute(
-        path: AppRoutes.businessReport,
+        path: AppRoutes.schemeDetail,
         pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const BusinessReportScreen()),
-      ),
-      GoRoute(
-        path: AppRoutes.applicationApproval,
-        pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const ApplicationApprovalScreen()),
-      ),
-      GoRoute(
-        path: AppRoutes.notifications,
-        pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const NotificationsScreen()),
-      ),
-      GoRoute(
-        path: AppRoutes.settings,
-        pageBuilder: (context, state) =>
-            _nidharaPage(context, state, const SettingsScreen()),
+            _nidharaPage(context, state, const SchemeDetailScreen()),
       ),
     ],
   );

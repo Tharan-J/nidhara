@@ -226,7 +226,7 @@ export function getDemoResponseForPath(path: string, body?: BodyInit | null): un
     return { status: "ok", database_configured: true, gemini_configured: true, neo4j_configured: true };
   }
   if (cleanPath === "/api/v1/admin/roles") {
-    return { roles: [{ role: "SUPER_ADMIN" }, { role: "SCHEME_REVIEWER" }, { role: "EVALUATOR" }] };
+    return { roles: [{ role: "TharanJ" }, { role: "SCHEME_REVIEWER" }, { role: "EVALUATOR" }] };
   }
   if (cleanPath === "/api/v1/admin/models") {
     return { models: [{ provider: "gemini", model: "gemini-3.5-flash-lite" }, { provider: "sarvam", model: "saaras:v4 / bulbul:v4-flash" }] };
@@ -414,8 +414,8 @@ export function getDemoResponseForPath(path: string, body?: BodyInit | null): un
         decision === "APPROVE"
           ? "APPROVED"
           : decision === "REJECT"
-          ? "REJECTED"
-          : "INVESTIGATION_REQUESTED";
+            ? "REJECTED"
+            : "INVESTIGATION_REQUESTED";
       target.revision += 1;
       target.history.unshift({
         timestamp: "Just now",

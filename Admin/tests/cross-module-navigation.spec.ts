@@ -2,6 +2,20 @@ import { expect, test } from "@playwright/test";
 
 test.describe("Cross-module navigation & context preservation", () => {
   test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "nidhara_prototype_session",
+        JSON.stringify({
+          user: {
+            email: "admin@nidhara.in",
+            name: "Tharan J",
+            role: "TharanJ",
+            isPrototype: true,
+          },
+          authenticatedAt: new Date().toISOString(),
+        })
+      );
+    });
     await page.goto("http://localhost:3001/business/schemes", { waitUntil: "networkidle" });
     const liveBtn = page.getByRole("button", { name: /Live Mode/i });
     if (await liveBtn.isVisible()) {

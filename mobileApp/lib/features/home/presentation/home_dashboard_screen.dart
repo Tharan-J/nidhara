@@ -4,418 +4,900 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/app_radius.dart';
-import '../../../app/theme/app_spacing.dart';
-import '../../../app/theme/theme_extensions.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../../shared/providers/core_providers.dart';
-import '../../../shared/widgets/financial_widgets.dart';
-import '../../../shared/widgets/motion_widgets.dart';
-import '../../../shared/widgets/nidhara_common_widgets.dart';
+import '../../../app/theme/app_typography.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
-import '../../../shared/widgets/status_badges.dart';
-import '../../../shared/widgets/voice_widgets.dart';
-import '../../business_profile/domain/business_profile.dart';
-import '../../credit_journey/domain/credit_journey_models.dart';
-import '../../financial_evidence/domain/financial_evidence_models.dart';
-import '../../notifications/domain/notification_item.dart';
-import '../../schemes/domain/scheme_models.dart';
 
-/// Screen 06 — Home Dashboard.
-class HomeDashboardScreen extends ConsumerWidget {
+/// Screen 01 — Home (MSME Companion)
+/// 100% faithful replication of `nidhara_home_msme_companion/code.html`.
+class HomeDashboardScreen extends ConsumerStatefulWidget {
   const HomeDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final colors = context.nidharaColors;
-    final lang = ref.watch(languageProvider);
-    final profile = ref.watch(businessProfileProvider);
-    final evidence = ref.watch(financialEvidenceProvider);
-    final journey = ref.watch(creditJourneyProvider);
-    final schemes = ref.watch(schemesProvider);
-    final notifications = ref.watch(notificationsProvider);
-    final unreadCount = notifications.where((n) => !n.isRead).length;
-    final visitCount = ref.watch(tabVisitProvider.select((m) => m[0] ?? 1));
+  ConsumerState<HomeDashboardScreen> createState() => _HomeDashboardScreenState();
+}
 
-    return NidharaScaffold(
-      appBar: NidharaAppBar(
-        title: l10n.appName,
-        showLogo: true,
-        actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ActionChip(
-              avatar: Icon(
-                Icons.translate_rounded,
-                size: 16,
-                color: colors.forestGreen,
+class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
+  void _showRadialAddMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          height: 280,
+          decoration: const BoxDecoration(
+            color: AppColors.surfaceCard,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Color(0x1F002111),
+                blurRadius: 24,
+                offset: Offset(0, -4),
               ),
-              label: Text(lang.nativeName),
-              backgroundColor: colors.whiteCard,
-              side: BorderSide(color: colors.cardBorder),
-              onPressed: () => context.push(AppRoutes.language),
-            ),
-          ),
-          Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              AccessibleIconButton(
-                icon: Icons.notifications_outlined,
-                tooltip: l10n.notificationsTitle,
-                onPressed: () => context.push(AppRoutes.notifications),
-              ),
-              if (unreadCount > 0)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: colors.sunriseOrange,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '$unreadCount',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryText,
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
-          const SizedBox(width: 6),
+          child: Column(
+            children: <Widget>[
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.borderCard,
+                  borderRadius: BorderRadius.circular(9999),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Quick Add Entry',
+                style: AppTypography.headlineSm.copyWith(
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Select entry mode to upload bill, receipt or photo',
+                style: AppTypography.bodySm,
+              ),
+              const SizedBox(height: 24),
+              // Quick Add Options Row
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: <Widget>[
+                  _buildRadialOption(
+                    icon: Icons.photo_camera_rounded,
+                    label: 'Shop Photo',
+                    color: AppColors.badgeMintBg,
+                    iconColor: AppColors.badgeMintText,
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push(AppRoutes.businessProfile);
+                    },
+                  ),
+                  _buildRadialOption(
+                    icon: Icons.upload_file_rounded,
+                    label: 'Bill / Receipt',
+                    color: AppColors.mintSurface,
+                    iconColor: AppColors.primaryContainer,
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push(AppRoutes.journey);
+                    },
+                  ),
+                  _buildRadialOption(
+                    icon: Icons.mic_rounded,
+                    label: 'Voice Entry',
+                    color: AppColors.primaryContainer,
+                    iconColor: Colors.white,
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push(AppRoutes.voiceAssistant);
+                    },
+                  ),
+                  _buildRadialOption(
+                    icon: Icons.edit_note_rounded,
+                    label: 'Text Entry',
+                    color: AppColors.badgeAmberBg,
+                    iconColor: AppColors.badgeAmberText,
+                    onTap: () {
+                      Navigator.pop(context);
+                      context.push(AppRoutes.moneyHistory);
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRadialOption({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x120F2A5C),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(icon, size: 26, color: iconColor),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ],
       ),
-      body: ListView(
-        padding: AppSpacing.screenInsets,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: Stack(
         children: <Widget>[
-          // Personalized Greeting + Business Profile Card
-          StaggeredSlideIn(
-            key: ValueKey<String>('home-$visitCount-0'),
-            index: 0,
-            child: NidharaCard(
-              gradient: AppColors.mintHeroGradient,
-              onTap: () => context.push(AppRoutes.businessProfile),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
+          // Main Scrollable Viewport
+          ListView(
+            padding: const EdgeInsets.only(bottom: 160),
+            children: <Widget>[
+              // Top Deep Forest Green Hero Header
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 80),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      AppColors.primaryContainer,
+                      AppColors.primary,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(32),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
                         Text(
-                          '${l10n.greetingWelcome}, ${profile.ownerName.split(' ').first}',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          profile.businessName,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: colors.forestGreen),
+                          'Namaste, Lakshmi',
+                          style: AppTypography.headlineLg.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 24,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${profile.category} • ${profile.location}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          'Lakshmi Tailoring & Boutique',
+                          style: AppTypography.bodySm.copyWith(
+                            color: AppColors.onPrimaryContainer,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                    // Frosted Glass Notification Button
+                    GestureDetector(
+                      onTap: () {},
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.15),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.20),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.notifications_outlined,
+                              size: 22,
+                              color: Colors.white,
+                            ),
+                          ),
+                          Positioned(
+                            top: -2,
+                            right: -2,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.destructiveRed,
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              child: const Text(
+                                '2',
+                                style: TextStyle(
+                                  fontFamily: 'Plus Jakarta Sans',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Today Summary Card Overlapping Deep Green Header
+              Transform.translate(
+                offset: const Offset(0, -48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: Colors.white),
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x1A002111),
+                          blurRadius: 24,
+                          offset: Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.mintSurface,
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.primaryContainer,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Today',
+                                    style: AppTypography.labelSm.copyWith(
+                                      color: AppColors.primaryContainer,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              'Daily Summary',
+                              style: AppTypography.labelMd.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      Container(
+                                        width: 20,
+                                        height: 20,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.badgeMintBg,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.arrow_upward_rounded,
+                                          size: 14,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Money in',
+                                        style: AppTypography.labelMd,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '₹4,850',
+                                    style: AppTypography.displayHeroMobile
+                                        .copyWith(color: AppColors.primary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      Container(
+                                        width: 20,
+                                        height: 20,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.badgeAmberBg,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.arrow_downward_rounded,
+                                          size: 14,
+                                          color: AppColors.badgeAmberText,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Money out',
+                                        style: AppTypography.labelMd,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '₹2,750',
+                                    style: AppTypography.displayHeroMobile,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Divider(color: AppColors.borderCard, height: 1),
+                        const SizedBox(height: 10),
+                        RichText(
+                          text: TextSpan(
+                            style: AppTypography.bodyMd,
+                            children: const <TextSpan>[
+                              TextSpan(text: "You've kept "),
+                              TextSpan(
+                                text: '₹2,100',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              TextSpan(text: ' today.'),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '1 of your 2 reminders got paid since yesterday',
+                          style: AppTypography.bodySm,
                         ),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colors.whiteCard,
-                      borderRadius: AppRadius.chipRadius,
-                      border: Border.all(color: colors.cardBorder),
-                    ),
-                    child: Icon(
-                      Icons.storefront_rounded,
-                      color: colors.forestGreen,
-                      size: 28,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
 
-          // Prominent Animated Speak Now CTA
-          StaggeredSlideIn(
-            key: ValueKey<String>('home-$visitCount-1'),
-            index: 1,
-            child: VoiceActionButton(
-              label: l10n.speakNow,
-              subtitle: l10n.tapToSpeak,
-              onPressed: () => context.push(AppRoutes.voiceAssistant),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Preparation Readiness Card (computed from real stage completion rules)
-          StaggeredSlideIn(
-            key: ValueKey<String>('home-$visitCount-2'),
-            index: 2,
-            child: NidharaCard(
-              onTap: () => context.push(AppRoutes.creditJourney),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+              // Main Content Items Sitting Below Today Card
+              Transform.translate(
+                offset: const Offset(0, -32),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
                     children: <Widget>[
-                      ProgressRing(
-                        progress: journey.completionRatio,
-                        centerText:
-                            '${journey.completedCount}/${journey.totalCount}',
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              l10n.homePreparationStatus,
-                              style: Theme.of(context).textTheme.titleMedium,
+                      // Who Owes You Card
+                      GestureDetector(
+                        onTap: () => context.push(AppRoutes.moneyHistory),
+                        child: Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: AppColors.mintSurface,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: AppColors.onPrimaryContainer.withValues(alpha: 0.40),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              l10n.homePreparationSummary(
-                                journey.completedCount,
-                                journey.totalCount,
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x0C0F2A5C),
+                                blurRadius: 12,
+                                offset: Offset(0, 4),
                               ),
-                              style: Theme.of(context).textTheme.bodyMedium,
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: <Widget>[
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    'Who owes you',
+                                    style: AppTypography.labelMd.copyWith(
+                                      color: AppColors.primaryContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '₹6,400',
+                                    style: AppTypography.headlineLg.copyWith(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '3 people · tap to remind',
+                                    style: AppTypography.bodySm.copyWith(
+                                      color: AppColors.primaryContainer,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primaryContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Pending Question Check-in Banner
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.badgeAmberBg.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.badgeAmberText.withValues(alpha: 0.40),
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: const BoxDecoration(
+                                color: AppColors.surfaceCard,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 20,
+                                color: AppColors.badgeAmberText,
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            StatusChip(
-                              label: l10n.moreCreditJourney,
-                              tone: StatusTone.info,
-                              icon: Icons.timeline_rounded,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Is this ₹4,000 entry for the fabric purchase or something else?',
+                                style: AppTypography.bodySm.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: AppColors.badgeAmberText,
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(height: 12),
+
+                      // Side-by-Side Highlights Grid
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          // Left Tile: This week vs last week
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => context.push(AppRoutes.moneyHistory),
+                              child: Container(
+                                height: 140,
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceCard,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(color: AppColors.borderCard),
+                                  boxShadow: const <BoxShadow>[
+                                    BoxShadow(
+                                      color: Color(0x0C0F2A5C),
+                                      blurRadius: 12,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: <Widget>[
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          'This week vs last week',
+                                          style: AppTypography.labelMd,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: <Widget>[
+                                            const Icon(
+                                              Icons.trending_up_rounded,
+                                              size: 16,
+                                              color: AppColors.primaryContainer,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'Profit up 18%',
+                                              style: AppTypography.labelSm.copyWith(
+                                                color: AppColors.primaryContainer,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      height: 36,
+                                      child: CustomPaint(
+                                        painter: _SparklinePainter(
+                                          color: AppColors.primaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+
+                          // Right Tile: What's working
+                          Expanded(
+                            child: Container(
+                              height: 140,
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: AppColors.mintSurfaceSubtle,
+                                borderRadius: BorderRadius.circular(24),
+                                border: Border.all(color: AppColors.borderCard),
+                                boxShadow: const <BoxShadow>[
+                                  BoxShadow(
+                                    color: Color(0x0C0F2A5C),
+                                    blurRadius: 12,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      Container(
+                                        width: 24,
+                                        height: 24,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.badgeAmberBg,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.lightbulb_outline_rounded,
+                                          size: 15,
+                                          color: AppColors.badgeAmberText,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        "What's working",
+                                        style: AppTypography.labelSm.copyWith(
+                                          color: AppColors.primaryContainer,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Your stitching orders earn more per hour than bulk uniforms.',
+                                    style: AppTypography.bodySm.copyWith(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 12,
+                                    ),
+                                    maxLines: 4,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Profile Readiness Card
+                      GestureDetector(
+                        onTap: () => context.push(AppRoutes.journey),
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceCard,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: AppColors.borderCard),
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x0C0F2A5C),
+                                blurRadius: 12,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 52,
+                                      height: 52,
+                                      child: CircularProgressIndicator(
+                                        value: 0.68,
+                                        strokeWidth: 4.5,
+                                        backgroundColor: AppColors.borderCard,
+                                        valueColor: const AlwaysStoppedAnimation<Color>(
+                                          AppColors.primaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                    const Center(
+                                      child: Text(
+                                        '68%',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: 'Plus Jakarta Sans',
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      'Profile readiness',
+                                      style: AppTypography.labelLg,
+                                    ),
+                                    Text(
+                                      '68% ready',
+                                      style: AppTypography.labelMd.copyWith(
+                                        color: AppColors.primaryContainer,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '2 things left to add',
+                                      style: AppTypography.bodySm,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: AppColors.textSecondary,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Schemes You May Qualify For Card
+                      GestureDetector(
+                        onTap: () => context.push(AppRoutes.schemeDetail),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceCard,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: AppColors.borderCard),
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x0C0F2A5C),
+                                blurRadius: 12,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Schemes you may qualify for',
+                                style: AppTypography.labelMd.copyWith(
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: <Widget>[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.badgeAmberBg,
+                                      borderRadius: BorderRadius.circular(9999),
+                                    ),
+                                    child: Text(
+                                      'MUDRA Shishu',
+                                      style: AppTypography.labelLg.copyWith(
+                                        color: AppColors.badgeAmberText,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.badgeAmberBg,
+                                      borderRadius: BorderRadius.circular(9999),
+                                    ),
+                                    child: Text(
+                                      'PMEGP',
+                                      style: AppTypography.labelLg.copyWith(
+                                        color: AppColors.badgeAmberText,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    l10n.homeReadinessDisclaimer,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Declared vs Evidence-Supported Revenue Comparison
-          StaggeredSlideIn(
-            key: ValueKey<String>('home-$visitCount-3'),
-            index: 3,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 340;
-                final declaredCard = FinancialAmountCard(
-                  title: l10n.homeDeclaredRevenue,
-                  amount: profile.declaredMonthlyRevenueInr,
-                  subtitle: 'Self-declared figure',
-                  tone: StatusTone.neutral,
-                  onTap: () => context.push(AppRoutes.evidenceExplorer),
-                );
-                final supportedCard = FinancialAmountCard(
-                  title: l10n.homeSupportedRevenue,
-                  amount: evidence.supportedRevenueFloorInr,
-                  subtitle: 'Verified bills & UPI',
-                  tone: StatusTone.completed,
-                  badgeText: 'T1–T3',
-                  onTap: () => context.push(AppRoutes.evidenceExplorer),
-                );
-
-                if (narrow) {
-                  return Column(
-                    children: <Widget>[
-                      declaredCard,
-                      const SizedBox(height: AppSpacing.sm),
-                      supportedCard,
-                    ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(child: declaredCard),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(child: supportedCard),
-                  ],
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Quick Actions: Document Upload & Record Sale/Expense
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _QuickActionTile(
-                  icon: Icons.document_scanner_rounded,
-                  label: l10n.homeUploadDocAction,
-                  accent: colors.forestGreen,
-                  onTap: () => context.push(AppRoutes.documentCapture),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _QuickActionTile(
-                  icon: Icons.add_chart_rounded,
-                  label: l10n.homeRecordSaleAction,
-                  accent: colors.sunriseOrange,
-                  onTap: () => context.push(AppRoutes.dailyLedger),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
 
-          // Preliminary Scheme Match Preview
-          NidharaCard(
-            onTap: () => context.go(AppRoutes.schemes),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
+          // Bottom Curved Dome Backdrop fixed at bottom (Replicating code.html 100%)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    AppColors.surfaceCard,
+                    AppColors.mintSurfaceSubtle,
+                  ],
+                ),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.elliptical(360, 44),
+                ),
+                border: Border(
+                  top: BorderSide(
+                    color: AppColors.borderCard.withValues(alpha: 0.8),
+                  ),
+                ),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x1A002111),
+                    blurRadius: 24,
+                    offset: Offset(0, -6),
+                  ),
+                ],
+              ),
+              child: GestureDetector(
+                onTap: _showRadialAddMenu,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        l10n.homeSchemeStatusTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                    const Icon(
+                      Icons.add_rounded,
+                      size: 18,
+                      color: AppColors.primaryContainer,
                     ),
+                    const SizedBox(width: 6),
                     Text(
-                      l10n.homeViewAll,
-                      style: Theme.of(context).textTheme.labelLarge
-                          ?.copyWith(color: colors.forestGreen),
+                      'Add a bill, receipt, or shop photo',
+                      style: AppTypography.labelMd.copyWith(
+                        color: AppColors.primaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  schemes.first.name,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(color: colors.brandNavy),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  schemes.first.purposeForLanguage(lang.code),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                StatusChip(
-                  label: schemes.first.matchStatus.labelForLanguage(lang.code),
-                  tone: StatusTone.completed,
-                ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Collapsible Four-Agent Activity Timeline
-          AgentTimelineCard(
-            events: evidence.agentEvents,
-            title: l10n.agentTimelineTitle,
-            simulatedLabel: 'Activity',
-            languageCode: lang.code,
-            isDemoMode: false,
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Personalized Next Steps
-          Text(
-            l10n.homeNextStepsTitle,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _NextStepTile(
-            icon: Icons.record_voice_over_rounded,
-            title: lang.code == 'ta'
-                ? 'நிதாரா உதவியாளருடன் பேசுங்கள்'
-                : 'Speak with NIDHARA Assistant',
-            subtitle: lang.code == 'ta'
-                ? 'உங்கள் தொழில் தகவல்களை குரல் வழியே சொல்லுங்கள்'
-                : 'Share your business details via simple voice commands',
-            onTap: () => context.push(AppRoutes.voiceAssistant),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _NextStepTile(
-            icon: Icons.add_a_photo_outlined,
-            title: lang.code == 'ta'
-                ? 'ஆவணங்களைப் பதிவேற்றுங்கள்'
-                : 'Upload Business Documents',
-            subtitle: lang.code == 'ta'
-                ? 'ரசீதுகள் மற்றும் வங்கி அறிக்கைகளைச் சேர்க்கவும்'
-                : 'Upload receipts, supplier bills, or bank statements',
-            onTap: () => context.push(AppRoutes.documentCapture),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _NextStepTile(
-            icon: Icons.description_outlined,
-            title: lang.code == 'ta'
-                ? 'உங்கள் தொழில் அறிக்கையைப் பார்வையிடவும்'
-                : 'Preview Your Business Report',
-            subtitle: lang.code == 'ta'
-                ? 'வங்கியுடன் பகிர்வதற்கு முன் முழு சுருக்கத்தையும் பார்க்கவும்'
-                : 'Review proof summary & scheme checklist before sharing',
-            onTap: () => context.push(AppRoutes.businessReport),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickActionTile extends StatelessWidget {
-  const _QuickActionTile({
-    required this.icon,
-    required this.label,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.nidharaColors;
-    return NidharaCard(
-      padding: const EdgeInsets.all(14),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.subtleMintSurface,
-              borderRadius: AppRadius.chipRadius,
-            ),
-            child: Icon(icon, color: accent, size: 24),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontSize: 15),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -423,46 +905,55 @@ class _QuickActionTile extends StatelessWidget {
   }
 }
 
-class _NextStepTile extends StatelessWidget {
-  const _NextStepTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+class _SparklinePainter extends CustomPainter {
+  const _SparklinePainter({required this.color});
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.nidharaColors;
-    return NidharaCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      onTap: onTap,
-      child: Row(
-        children: <Widget>[
-          Icon(icon, color: colors.forestGreen),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontSize: 15),
-                ),
-                const SizedBox(height: 2),
-                Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: colors.secondaryText),
-        ],
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final path = Path()
+      ..moveTo(4, size.height * 0.8)
+      ..cubicTo(
+        16,
+        size.height * 0.75,
+        22,
+        size.height * 0.6,
+        34,
+        size.height * 0.625,
+      )
+      ..cubicTo(
+        46,
+        size.height * 0.65,
+        52,
+        size.height * 0.4,
+        64,
+        size.height * 0.425,
+      )
+      ..cubicTo(
+        74,
+        size.height * 0.45,
+        82,
+        size.height * 0.225,
+        size.width - 4,
+        size.height * 0.15,
+      );
+
+    canvas.drawPath(path, paint);
+
+    final dotPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(Offset(size.width - 4, size.height * 0.15), 3, dotPaint);
   }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

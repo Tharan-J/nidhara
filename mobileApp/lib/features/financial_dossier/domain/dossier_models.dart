@@ -1,141 +1,254 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_failure.dart';
-import '../../../shared/providers/core_providers.dart';
+import '../../business_profile/domain/business_profile.dart';
+import '../../consent/domain/consent_state.dart';
+import '../../financial_evidence/domain/financial_evidence_models.dart';
+import '../../schemes/domain/scheme_models.dart';
 
-@immutable
-class ApplicationApprovalDraft {
-  const ApplicationApprovalDraft({
-    required this.selectedSchemeName,
-    required this.recipientName,
-    required this.purpose,
-    required this.includedDocuments,
-    required this.includedFinancialHighlights,
-    required this.explicitConsentConfirmed,
-  });
-
-  final String selectedSchemeName;
-  final String recipientName;
-  final String purpose;
-  final List<String> includedDocuments;
-  final List<String> includedFinancialHighlights;
-  final bool explicitConsentConfirmed;
-}
-
-@immutable
-class DossierVersionItem {
-  const DossierVersionItem({
-    required this.versionId,
-    required this.versionLabel,
-    required this.generatedAtIso,
-    required this.stage,
-    required this.supportedRevenueFloorInr,
+/// Financial Dossier Data Models and State.
+class FinancialDossierItem {
+  const FinancialDossierItem({
+    required this.id,
+    required this.businessId,
+    required this.generatedAt,
+    required this.version,
+    required this.title,
     required this.declaredRevenueInr,
-    required this.matchedSchemeName,
-    required this.documentCount,
-    this.pdfUrl,
+    required this.supportedRevenueFloorInr,
+    required this.monthlyCashflowAverageInr,
+    required this.readinessScorePercent,
+    required this.verifiedIdentityCount,
+    required this.verifiedDocumentCount,
+    required this.topSchemeName,
+    required this.topSchemeMatchScore,
+    required this.bankShareCount,
+    required this.isApprovedForSharing,
+    required this.evidenceSummaryNotes,
   });
 
-  final String versionId;
-  final String versionLabel;
-  final String generatedAtIso;
-  final String stage;
-  final double supportedRevenueFloorInr;
-  final double declaredRevenueInr;
-  final String matchedSchemeName;
-  final int documentCount;
-  final String? pdfUrl;
+  final String id;
+  final String businessId;
+  final DateTime generatedAt;
+  final String version;
+  final String title;
+  final int declaredRevenueInr;
+  final int supportedRevenueFloorInr;
+  final int monthlyCashflowAverageInr;
+  final int readinessScorePercent;
+  final int verifiedIdentityCount;
+  final int verifiedDocumentCount;
+  final String topSchemeName;
+  final int topSchemeMatchScore;
+  final int bankShareCount;
+  final bool isApprovedForSharing;
+  final String evidenceSummaryNotes;
 
-  factory DossierVersionItem.fromJson(Map<String, dynamic> json) {
-    return DossierVersionItem(
-      versionId: json['version_id'] as String? ?? json['case_id'] as String? ?? 'v1',
-      versionLabel: json['version_label'] as String? ?? 'Initial Assessment Dossier',
-      generatedAtIso: json['generated_at'] as String? ?? json['updated_at'] as String? ?? DateTime.now().toIso8601String(),
-      stage: json['stage'] as String? ?? 'Initial Assessment',
-      supportedRevenueFloorInr: (json['supported_revenue_floor_inr'] as num?)?.toDouble() ?? 0,
-      declaredRevenueInr: (json['declared_revenue_inr'] as num?)?.toDouble() ?? 0,
-      matchedSchemeName: json['matched_scheme_name'] as String? ?? 'PMMY MUDRA',
-      documentCount: json['document_count'] as int? ?? 0,
-      pdfUrl: json['pdf_url'] as String?,
+  FinancialDossierItem copyWith({
+    String? id,
+    String? businessId,
+    DateTime? generatedAt,
+    String? version,
+    String? title,
+    int? declaredRevenueInr,
+    int? supportedRevenueFloorInr,
+    int? monthlyCashflowAverageInr,
+    int? readinessScorePercent,
+    int? verifiedIdentityCount,
+    int? verifiedDocumentCount,
+    String? topSchemeName,
+    int? topSchemeMatchScore,
+    int? bankShareCount,
+    bool? isApprovedForSharing,
+    String? evidenceSummaryNotes,
+  }) {
+    return FinancialDossierItem(
+      id: id ?? this.id,
+      businessId: businessId ?? this.businessId,
+      generatedAt: generatedAt ?? this.generatedAt,
+      version: version ?? this.version,
+      title: title ?? this.title,
+      declaredRevenueInr: declaredRevenueInr ?? this.declaredRevenueInr,
+      supportedRevenueFloorInr:
+          supportedRevenueFloorInr ?? this.supportedRevenueFloorInr,
+      monthlyCashflowAverageInr:
+          monthlyCashflowAverageInr ?? this.monthlyCashflowAverageInr,
+      readinessScorePercent:
+          readinessScorePercent ?? this.readinessScorePercent,
+      verifiedIdentityCount:
+          verifiedIdentityCount ?? this.verifiedIdentityCount,
+      verifiedDocumentCount:
+          verifiedDocumentCount ?? this.verifiedDocumentCount,
+      topSchemeName: topSchemeName ?? this.topSchemeName,
+      topSchemeMatchScore: topSchemeMatchScore ?? this.topSchemeMatchScore,
+      bankShareCount: bankShareCount ?? this.bankShareCount,
+      isApprovedForSharing: isApprovedForSharing ?? this.isApprovedForSharing,
+      evidenceSummaryNotes: evidenceSummaryNotes ?? this.evidenceSummaryNotes,
     );
   }
 }
 
-@immutable
-class DossierLifecycleState {
-  const DossierLifecycleState({
-    this.latestDossier,
-    this.versionHistory = const <DossierVersionItem>[],
-    this.isLoading = false,
+class FinancialDossierState {
+  const FinancialDossierState({
+    required this.latestDossier,
+    required this.versionHistory,
+    required this.isLoading,
     this.errorMessage,
+    this.pendingMessage,
   });
 
-  final DossierVersionItem? latestDossier;
-  final List<DossierVersionItem> versionHistory;
+  factory FinancialDossierState.initial() {
+    return FinancialDossierState(
+      latestDossier: FinancialDossierItem(
+        id: 'dos_001',
+        businessId: 'biz_lakshmi_001',
+        generatedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        version: 'v1.4',
+        title: 'Lakshmi Tailoring Evidence Dossier',
+        declaredRevenueInr: 45000,
+        supportedRevenueFloorInr: 38000,
+        monthlyCashflowAverageInr: 41200,
+        readinessScorePercent: 68,
+        verifiedIdentityCount: 3,
+        verifiedDocumentCount: 4,
+        topSchemeName: 'MUDRA Shishu Loan',
+        topSchemeMatchScore: 92,
+        bankShareCount: 2,
+        isApprovedForSharing: true,
+        evidenceSummaryNotes:
+            'Consistent monthly sales backed by 14 voice receipts, 3 supplier invoices, and 1 bank statement.',
+      ),
+      versionHistory: <FinancialDossierItem>[
+        FinancialDossierItem(
+          id: 'dos_000',
+          businessId: 'biz_lakshmi_001',
+          generatedAt: DateTime.now().subtract(const Duration(days: 30)),
+          version: 'v1.0',
+          title: 'Initial Assessment Dossier',
+          declaredRevenueInr: 45000,
+          supportedRevenueFloorInr: 28000,
+          monthlyCashflowAverageInr: 32000,
+          readinessScorePercent: 45,
+          verifiedIdentityCount: 2,
+          verifiedDocumentCount: 2,
+          topSchemeName: 'PMEGP Subsidy',
+          topSchemeMatchScore: 78,
+          bankShareCount: 1,
+          isApprovedForSharing: false,
+          evidenceSummaryNotes: 'Initial evidence collected.',
+        ),
+      ],
+      isLoading: false,
+    );
+  }
+
+  final FinancialDossierItem latestDossier;
+  final List<FinancialDossierItem> versionHistory;
   final bool isLoading;
   final String? errorMessage;
+  final String? pendingMessage;
 
-  DossierLifecycleState copyWith({
-    DossierVersionItem? latestDossier,
-    List<DossierVersionItem>? versionHistory,
+  FinancialDossierState copyWith({
+    FinancialDossierItem? latestDossier,
+    List<FinancialDossierItem>? versionHistory,
     bool? isLoading,
     String? errorMessage,
-    bool clearError = false,
+    String? pendingMessage,
   }) {
-    return DossierLifecycleState(
+    return FinancialDossierState(
       latestDossier: latestDossier ?? this.latestDossier,
       versionHistory: versionHistory ?? this.versionHistory,
       isLoading: isLoading ?? this.isLoading,
-      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      errorMessage: errorMessage,
+      pendingMessage: pendingMessage,
     );
   }
 }
 
-final dossierLifecycleProvider =
-    NotifierProvider<DossierLifecycleNotifier, DossierLifecycleState>(
-      DossierLifecycleNotifier.new,
+final financialDossierProvider =
+    NotifierProvider<FinancialDossierNotifier, FinancialDossierState>(
+      FinancialDossierNotifier.new,
     );
 
-class DossierLifecycleNotifier extends Notifier<DossierLifecycleState> {
+class FinancialDossierNotifier extends Notifier<FinancialDossierState> {
   @override
-  DossierLifecycleState build() {
-    ref.listen<WorkflowSessionState>(workflowSessionProvider, (prev, next) {
-      if (next.caseId.isNotEmpty && prev?.caseId != next.caseId) {
-        fetchLatestDossier(next.caseId);
-      }
-    });
-    final caseId = ref.read(workflowSessionProvider).caseId;
-    if (caseId.isNotEmpty) {
-      Future<void>.microtask(() => fetchLatestDossier(caseId));
-    }
-    return const DossierLifecycleState();
+  FinancialDossierState build() {
+    return FinancialDossierState.initial();
   }
 
-  Future<void> fetchLatestDossier(String caseId) async {
-    state = state.copyWith(isLoading: true, clearError: true);
+  Future<void> refreshDossier() async {
+    state = state.copyWith(isLoading: true);
     try {
-      final backend = ref.read(nidharaBackendServiceProvider);
-      final res = await backend.getCaseDossier(caseId: caseId);
-      final item = DossierVersionItem.fromJson(res);
+      final profile = ref.read(businessProfileProvider);
+      final evidence = ref.read(financialEvidenceProvider);
+      final schemes = ref.read(schemesProvider);
 
-      final updatedHistory = <DossierVersionItem>[
-        item,
-        ...state.versionHistory.where((v) => v.versionId != item.versionId),
-      ];
+      final topScheme = schemes.first;
+
+      final updatedDossier = state.latestDossier.copyWith(
+        declaredRevenueInr: profile.declaredMonthlyRevenueInr.round(),
+        supportedRevenueFloorInr: evidence.supportedRevenueFloorInr.round(),
+        readinessScorePercent: 68,
+        topSchemeName: topScheme.name,
+        topSchemeMatchScore: 92,
+        generatedAt: DateTime.now(),
+      );
 
       state = state.copyWith(
-        latestDossier: item,
-        versionHistory: updatedHistory,
+        latestDossier: updatedDossier,
         isLoading: false,
       );
     } on AppFailure catch (e) {
-      state = state.copyWith(isLoading: false, errorMessage: e.message);
-    } catch (e) {
+      if (e is ServerFailure && e.statusCode == 404) {
+        state = state.copyWith(
+          isLoading: false,
+          pendingMessage:
+              'Your business assessment report will appear here once intake & assessment complete.',
+        );
+      } else {
+        state = state.copyWith(isLoading: false, errorMessage: e.message);
+      }
+    } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Could not retrieve latest dossier: $e',
+        errorMessage: 'Unable to refresh report at this moment.',
       );
     }
+  }
+
+  void approveForBankSharing() {
+    final updated = state.latestDossier.copyWith(
+      isApprovedForSharing: true,
+      bankShareCount: state.latestDossier.bankShareCount + 1,
+    );
+    state = state.copyWith(latestDossier: updated);
+    ref.read(consentProvider.notifier).setConsent(ConsentKey.externalDossierSharing, true);
+  }
+
+  void revokeBankSharing() {
+    final updated = state.latestDossier.copyWith(
+      isApprovedForSharing: false,
+    );
+    state = state.copyWith(latestDossier: updated);
+    ref.read(consentProvider.notifier).setConsent(ConsentKey.externalDossierSharing, false);
+  }
+
+  void createNewVersion(String newTitle) {
+    final current = state.latestDossier;
+    final item = current.copyWith(
+      id: 'dos_${DateTime.now().millisecondsSinceEpoch}',
+      version: 'v1.${state.versionHistory.length + 5}',
+      title: newTitle,
+      generatedAt: DateTime.now(),
+    );
+
+    final updatedHistory = <FinancialDossierItem>[
+      item,
+      ...state.versionHistory,
+    ];
+    state = state.copyWith(
+      latestDossier: item,
+      versionHistory: updatedHistory,
+    );
   }
 }

@@ -3,20 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/router/app_routes.dart';
-import '../../../app/theme/app_spacing.dart';
-import '../../../app/theme/theme_extensions.dart';
-import '../../../core/config/app_config.dart';
-import '../../../core/errors/app_failure.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../../shared/providers/core_providers.dart';
-import '../../../shared/widgets/nidhara_common_widgets.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../app/theme/app_typography.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
-import '../../../shared/widgets/status_badges.dart';
-import '../../voice_assistant/domain/entities/voice_session_state.dart';
-import '../../voice_assistant/presentation/controllers/voice_session_controller.dart';
-import '../domain/business_profile.dart';
 
-/// Screen 08 — Live Intake-Driven Business Profile & Fact Review Screen.
+/// Screen 05 — Business Profile (Profile Page)
+/// Uncarded layout placing About, Evidence Readiness, and Consent directly on the plain background with clean dividers,
+/// keeping subtle containers only for Key Stats and Business in Evidence photo grid.
 class BusinessProfileScreen extends ConsumerStatefulWidget {
   const BusinessProfileScreen({super.key});
 
@@ -26,442 +19,802 @@ class BusinessProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
-  final TextEditingController _textCtrl = TextEditingController();
+  String _businessName = 'Lakshmi Tailoring & Boutique';
+  String _ownerName = 'Lakshmi Devi';
+  String _category = 'Tailoring';
+  String _aboutText =
+      'Stitching custom bridal blouses, everyday wear, and school uniforms in Madurai since 2019. Proudly serving 150+ local families with quality craftsmanship.';
 
-  @override
-  void initState() {
-    super.initState();
-    if (AppConfig.hasLiveBackend) {
-      Future<void>.microtask(() {
-        if (mounted) {
-          ref.read(businessProfileProvider.notifier).syncFromBackend();
-        }
-      });
-    }
-  }
+  void _showEditProfileDialog() {
+    final nameCtrl = TextEditingController(text: _businessName);
+    final ownerCtrl = TextEditingController(text: _ownerName);
+    final categoryCtrl = TextEditingController(text: _category);
+    final aboutCtrl = TextEditingController(text: _aboutText);
 
-  @override
-  void dispose() {
-    _textCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _sendTextToIntake() async {
-    final text = _textCtrl.text.trim();
-    if (text.isEmpty) return;
-    _textCtrl.clear();
-    await ref.read(voiceSessionControllerProvider.notifier).submitUtterance(text);
-  }
-
-  Future<void> _showCorrectFactDialog(ProfileFact fact) async {
-    final ctrl = TextEditingController(text: fact.value.toString());
-    final reasonCtrl = TextEditingController(text: 'Owner correction via mobile app');
-    String? dialogError;
-    bool saving = false;
-
-    await showDialog<void>(
+    showModalBottomSheet<void>(
       context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            return AlertDialog(
-              title: Text('Correct ${_formatFieldLabel(fact.fieldPath)}'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  TextField(
-                    controller: ctrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Corrected value',
-                    ),
+                  Text('Edit Business Profile', style: AppTypography.headlineSm),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: reasonCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Reason for correction',
-                    ),
-                  ),
-                  if (dialogError != null) ...<Widget>[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      dialogError!,
-                      style: TextStyle(
-                        color: context.nidharaColors.destructiveRed,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
                 ],
               ),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: saving ? null : () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('Cancel'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Business Name',
                 ),
-                ElevatedButton(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final nextVal = ctrl.text.trim();
-                          if (nextVal.isEmpty) {
-                            setDialogState(
-                              () => dialogError = 'Value cannot be empty.',
-                            );
-                            return;
-                          }
-                          setDialogState(() {
-                            saving = true;
-                            dialogError = null;
-                          });
-                          try {
-                            await ref
-                                .read(businessProfileProvider.notifier)
-                                .correctFact(
-                                  factId: fact.factId,
-                                  newValue: nextVal,
-                                  reason: reasonCtrl.text.trim().isEmpty
-                                      ? 'Owner correction via mobile app'
-                                      : reasonCtrl.text.trim(),
-                                );
-                            if (dialogCtx.mounted) {
-                              Navigator.of(dialogCtx).pop();
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Profile fact updated.'),
-                                ),
-                              );
-                            }
-                          } on AppFailure catch (e) {
-                            setDialogState(() {
-                              saving = false;
-                              dialogError = e.message;
-                            });
-                          } catch (e) {
-                            setDialogState(() {
-                              saving = false;
-                              dialogError = 'Failed to update fact: $e';
-                            });
-                          }
-                        },
-                  child: saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Save'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ownerCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Owner Name',
                 ),
-              ],
-            );
-          },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: categoryCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Category',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: aboutCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'About the Business',
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      _businessName = nameCtrl.text.trim();
+                      _ownerName = ownerCtrl.text.trim();
+                      _category = categoryCtrl.text.trim();
+                      _aboutText = aboutCtrl.text.trim();
+                    });
+                    Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryContainer,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text('Save Changes'),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
-
-    ctrl.dispose();
-    reasonCtrl.dispose();
   }
 
-  String _formatFieldLabel(String fieldPath) {
-    final cleaned = fieldPath.replaceAll('.', ' • ').replaceAll('_', ' ');
-    return cleaned.isEmpty ? 'Profile Fact' : cleaned;
+  void _showPhotoPickerSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text('Add Evidence Photo', style: AppTypography.headlineSm),
+              const SizedBox(height: 6),
+              Text(
+                'Upload a photo of your shop, tools, or products to strengthen loan readiness.',
+                style: AppTypography.bodySm,
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.mintSurface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.photo_camera_rounded,
+                    color: AppColors.primaryContainer,
+                  ),
+                ),
+                title: Text('Take Photo (Camera)', style: AppTypography.labelLg),
+                subtitle: const Text('Capture new photo with your device camera'),
+                onTap: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Opening Camera... Photo added to evidence grid.'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+              const Divider(color: AppColors.borderCard, height: 1),
+              ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.mintSurfaceSubtle,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.photo_library_rounded,
+                    color: AppColors.primaryContainer,
+                  ),
+                ),
+                title: Text('Choose from Gallery', style: AppTypography.labelLg),
+                subtitle: const Text('Select an existing photo from photo library'),
+                onTap: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Opening Gallery... Photo added to evidence grid.'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final profile = ref.watch(businessProfileProvider);
-    final workflow = ref.watch(workflowSessionProvider);
-    final voiceState = ref.watch(voiceSessionControllerProvider);
-    final colors = context.nidharaColors;
-
-    final latestAssistantReply = voiceState.messages
-        .where((m) => m.role == VoiceSpeakerRole.assistant && !m.isSimulated)
-        .lastOrNull;
-
     return NidharaScaffold(
-      appBar: NidharaAppBar(
-        title: l10n.moreBusinessProfile,
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Refresh from Intake Agent',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: profile.isLoading
-                ? null
-                : () => ref
-                      .read(businessProfileProvider.notifier)
-                      .syncFromBackend(),
-          ),
-          IconButton(
-            tooltip: 'Use Voice Assistant',
-            icon: const Icon(Icons.mic_rounded),
-            onPressed: () => context.push(AppRoutes.voiceAssistant),
-          ),
-        ],
-      ),
+      backgroundColor: AppColors.background,
       body: ListView(
-        padding: AppSpacing.screenInsets,
+        padding: EdgeInsets.zero,
         children: <Widget>[
-          if (profile.isLoading || workflow.isLoading || voiceState.isBusy)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: LinearProgressIndicator(
-                color: colors.forestGreen,
-                backgroundColor: colors.mintSurface,
-              ),
-            ),
-
-          if (profile.errorMessage != null) ...<Widget>[
-            NidharaCard(
-              borderColor: colors.destructiveRed,
-              child: Row(
-                children: <Widget>[
-                  Icon(Icons.error_outline_rounded, color: colors.destructiveRed),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      profile.errorMessage!,
-                      style: TextStyle(color: colors.destructiveRed),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => ref
-                        .read(businessProfileProvider.notifier)
-                        .syncFromBackend(),
-                    child: Text(l10n.retryAction),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-
-          // 1. Session & Completeness Card
-          NidharaCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        profile.businessName.isNotEmpty
-                            ? profile.businessName
-                            : 'Business Profile',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    StatusChip(
-                      label: workflow.hasActiveSession
-                          ? 'Session Active'
-                          : 'Not Started',
-                      tone: workflow.hasActiveSession
-                          ? StatusTone.completed
-                          : StatusTone.inProgress,
-                    ),
-                  ],
-                ),
-                if (workflow.sessionId.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Session: ${workflow.sessionId}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: <Widget>[
-                    Text(
-                      'Profile Completeness',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    Text(
-                      '${profile.completenessPct.toStringAsFixed(0)}%',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: colors.forestGreen,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                LinearProgressIndicator(
-                  value: (profile.completenessPct / 100).clamp(0.0, 1.0),
-                  color: colors.forestGreen,
-                  backgroundColor: colors.mintSurface,
-                ),
-                if (profile.missingDomains.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    'Missing domains (${profile.missingDomains.length})',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: profile.missingDomains
-                        .map(
-                          (d) => Chip(
-                            label: Text(
-                              d.replaceAll('_', ' '),
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          const SizedBox(height: AppSpacing.md),
-
-          // 2. Provide Business Information via Intake Agent (Voice, Text, Documents)
-          NidharaCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Share Business Details with Intake Agent',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: NidharaPrimaryButton(
-                        label: 'Speak (Voice)',
-                        icon: Icons.mic_rounded,
-                        onPressed: () =>
-                            context.push(AppRoutes.voiceAssistant),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: NidharaSecondaryButton(
-                        label: 'Upload Doc',
-                        icon: Icons.upload_file_rounded,
-                        onPressed: () =>
-                            context.push(AppRoutes.documentCapture),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: TextField(
-                        controller: _textCtrl,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendTextToIntake(),
-                        decoration: const InputDecoration(
-                          hintText: 'Or type business details here...',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    IconButton.filled(
-                      tooltip: 'Send to Intake Agent',
-                      onPressed: voiceState.isBusy ? null : _sendTextToIntake,
-                      icon: const Icon(Icons.send_rounded),
-                    ),
-                  ],
-                ),
-                if (voiceState.errorMessage != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    voiceState.errorMessage!,
-                    style: TextStyle(
-                      color: colors.destructiveRed,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-                if (latestAssistantReply != null) ...<Widget>[
-                  const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    decoration: BoxDecoration(
-                      color: colors.mintSurface,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      latestAssistantReply.text,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          const SizedBox(height: AppSpacing.md),
-
-          // 3. Collected Profile Facts from Backend
-          Text(
-            'Collected Profile Facts (${profile.facts.length})',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          if (profile.facts.isEmpty)
-            NidharaCard(
-              child: Text(
-                'No profile facts collected yet. Use Voice, Text, or Document Upload above to start building your business profile.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            )
-          else
-            ...profile.facts.map(
-              (fact) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                child: NidharaCard(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              _formatFieldLabel(fact.fieldPath),
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(color: colors.forestGreen),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              fact.value.toString(),
-                              style: Theme.of(context).textTheme.bodyLarge,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Source: ${fact.sourceType}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (fact.factId.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Correct fact',
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => _showCorrectFactDialog(fact),
-                        ),
+          // Header & Cover Stack
+          Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              // Cover Photo
+              Container(
+                height: 192,
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Color(0xFF0F2A5C),
+                      Color(0xFF004429),
                     ],
                   ),
                 ),
+                child: Image.network(
+                  'https://lh3.googleusercontent.com/aida-public/AB6AXuDLy-95RkQL2sa6uPtVOQSJaTUHQQOEw6cZ8fBVFd-bQdV4EA8UoKcO8fA9goKGmAlVBJ7-7iosN-fdH3vihh538-I4k-d7yYXgqch466NHl2eXrXb-2nlu0YRaP8uhKrMZyL3htMsoyOCnDoCVN4IJlHBCqdpWHQe9d2Z7g3SEeUDdJ7ENREaD82x3HVCFMoRjhAEuTJ9kgny3af-6hUkAVxCW5xiuMFzurxq_sTs',
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    color: AppColors.primaryContainer,
+                    child: const Icon(
+                      Icons.storefront_rounded,
+                      size: 64,
+                      color: Colors.white24,
+                    ),
+                  ),
+                ),
+              ),
+              // Soft gradient fade at bottom of cover photo
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 64,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        Colors.transparent,
+                        AppColors.background,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // Floating top action buttons (Help & Settings)
+              Positioned(
+                top: 16,
+                right: 16,
+                child: Row(
+                  children: <Widget>[
+                    GestureDetector(
+                      onTap: () {},
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard.withValues(alpha: 0.85),
+                          shape: BoxShape.circle,
+                          boxShadow: const <BoxShadow>[
+                            BoxShadow(
+                              color: Color(0x0C0F2A5C),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.help_outline_rounded,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: () => context.push(AppRoutes.settings),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard.withValues(alpha: 0.85),
+                          shape: BoxShape.circle,
+                          boxShadow: const <BoxShadow>[
+                            BoxShadow(
+                              color: Color(0x0C0F2A5C),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.settings_outlined,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Overlapping Profile Avatar
+              Positioned(
+                bottom: -36,
+                left: 20,
+                child: GestureDetector(
+                  onTap: _showEditProfileDialog,
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: AppColors.surfaceCard,
+                      shape: BoxShape.circle,
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x1A0F2A5C),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      children: <Widget>[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(9999),
+                          child: Image.network(
+                            'https://lh3.googleusercontent.com/aida-public/AB6AXuBk_aX8jmD2oKLTqSUnUNKbXjz5t3JUE7qvFkijWOIQ5_GZI-TnhX-tMFE6GAw0jc8McGKALODeFsvJCEu7VeNCyRgE-K8YtGdYEL87fx4S0AvCTYE6nqcFkTUOK_JmTwG2oW7NXZPtZfrAzt1A170v3SKt4sMszVB3-9l4lUd6Ob2b_3E6UDQYwC9MYdRyCC385A6SvCM1vMGNuk5m6gqC6IQ4k6-HLyAoM-CvFLs',
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) => Container(
+                              color: AppColors.mintSurface,
+                              child: const Icon(
+                                Icons.person_rounded,
+                                size: 48,
+                                color: AppColors.primaryContainer,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: const BoxDecoration(
+                              color: AppColors.primaryContainer,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.edit,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 48),
+
+          // Identity Details
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        _businessName,
+                        style: AppTypography.headlineLg.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _showEditProfileDialog,
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 20,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(_ownerName, style: AppTypography.bodyMd),
+                const SizedBox(height: 12),
+
+                // Pill Badges
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.mintSurface,
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      child: Text(
+                        _category,
+                        style: AppTypography.labelMd.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.mintSurfaceSubtle,
+                        border: Border.all(color: AppColors.borderCard),
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      child: Text(
+                        'Women-owned',
+                        style: AppTypography.labelMd.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceContainer,
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      child: Text(
+                        'Est. 2019',
+                        style: AppTypography.labelMd.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Key Stats (Subtle Container Preserved)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderCard),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x0C0F2A5C),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          children: <Widget>[
+                            Text(
+                              '3 yrs',
+                              style: AppTypography.headlineSm.copyWith(
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            Text('active', style: AppTypography.bodySm),
+                          ],
+                        ),
+                      ),
+                      Container(width: 1, height: 32, color: AppColors.borderCard),
+                      Expanded(
+                        child: Column(
+                          children: <Widget>[
+                            Text(
+                              '68%',
+                              style: AppTypography.headlineSm.copyWith(
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            Text('evidence ready', style: AppTypography.bodySm),
+                          ],
+                        ),
+                      ),
+                      Container(width: 1, height: 32, color: AppColors.borderCard),
+                      Expanded(
+                        child: Column(
+                          children: <Widget>[
+                            Text(
+                              '12',
+                              style: AppTypography.headlineSm.copyWith(
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            Text('documents', style: AppTypography.bodySm),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Divider(color: AppColors.borderCard, height: 1),
+                const SizedBox(height: 20),
+
+                // About The Business Section (Uncarded, Directly on Plain Background)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text(
+                          'ABOUT THE BUSINESS',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _showEditProfileDialog,
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            size: 18,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _aboutText,
+                      style: AppTypography.bodyMd.copyWith(height: 1.5),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // Business In Evidence (Subtle Container Preserved for Photo Grid)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderCard),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0x0C0F2A5C),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            'BUSINESS IN EVIDENCE',
+                            style: AppTypography.labelSm.copyWith(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          Text(
+                            '4 photos',
+                            style: AppTypography.labelMd.copyWith(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        children: <Widget>[
+                          _buildEvidenceTile(
+                            imageUrl:
+                                'https://lh3.googleusercontent.com/aida-public/AB6AXuB5JQuYeFNyzlYApRToemfgQ80WwJ2YULKd8PBPlGg1vsx3WgaXhMqnM35rFY-kP3B0tEWEg32nJqFdqBZUSXhVYi3v4oQKxb4ZQWONE84-xAKrHyxEk_OiGUvLpK1yDpKQA-2PSH2k4LjI0Z6XSeVK2io_b7jCVCdOlnNVl5GW0P_DN3IlG1cjqI5wOds9dAOX4XmpLwBUa0SrZ3dB30szDSD-RUdHDr_vsJHc7K4',
+                            label: 'Shop',
+                          ),
+                          _buildEvidenceTile(
+                            imageUrl:
+                                'https://lh3.googleusercontent.com/aida-public/AB6AXuDYZZn9XbvF7y17F-Qrefu077YPy3vbin-pynydcfWp0wbSP19wT2fKxvRR7z3P-6orwfo-Ocd4BzJdwwf18TeQDHRZQnucnaAb3haDtnVoqokOdkb7HOXuDMdY_erl05j2l_c--8f9u1t6X990AXjPk6D_fcTIvZx2ITTgMZ74mwfYgvv-FhaQyQUNgWjEDz7MdE9R2b5CAQvgA6F1AokyLHorZIpJdmOar4Rsm0Q',
+                            label: 'Machine',
+                          ),
+                          _buildEvidenceTile(
+                            imageUrl:
+                                'https://lh3.googleusercontent.com/aida-public/AB6AXuDYj7jRIyWjF2SlyWvYK5Jf9OwNAGq11kodQYPUKHbLirdum9aTuQqCGuFmD0bbYkB880DlzRVt_41lvOMCKT4U_CkgVYoQlCOk6GtG8YlHIKZOksFml5Y6fp0jBFbBmB0P1ps8XGknnToLXfvJVitIdYULjIsXDQR7StVnr90OqtywJnyf62yRHq9XXP6Lgq9BsNBXCxYvxNoz4bIRmREey8pPE5OzbAv2GRIRxKc',
+                            label: 'Product',
+                          ),
+                          _buildEvidenceTile(
+                            imageUrl:
+                                'https://lh3.googleusercontent.com/aida-public/AB6AXuB_qEmD2icSxOyh64RaMZdspVzMTHkJZNSL-dHLvB_2b0avNPm7yXf9L-a9QQsJi4XyqN8eV5YLggx0ekk5gTizS0paXeyCPcpbcWNE2SU7cgmJy4TJK8ZLKLYuiX646dWsCxohOLFStqEyGOVLyAKPfmWpktVihixP-T_oDS5LOt85C79DLTjp3QrRQmW2Dqa6eBpqZQAXO_tX2SIVh3UgZDrKGEvXi_lSYfNZjrw',
+                            label: 'Invoice',
+                          ),
+                          // Add Photo Tile (Opens Camera/Gallery Sheet)
+                          GestureDetector(
+                            onTap: _showPhotoPickerSheet,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppColors.borderCard,
+                                  style: BorderStyle.solid,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  const Icon(
+                                    Icons.add_a_photo_outlined,
+                                    size: 24,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '+ Add photo',
+                                    style: AppTypography.labelSm.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Divider(color: AppColors.borderCard, height: 1),
+                const SizedBox(height: 20),
+
+                // Evidence Readiness Section (Uncarded, Directly on Plain Background)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'EVIDENCE READINESS',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        _buildReadinessPill('Revenue history'),
+                        _buildReadinessPill('Bank-verified transactions'),
+                        _buildReadinessPill('Business documents'),
+                        _buildReadinessPill('Receivables tracked'),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Add 2 more documents to strengthen your profile',
+                      style: AppTypography.bodySm,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const Divider(color: AppColors.borderCard, height: 1),
+                const SizedBox(height: 20),
+
+                // Who Can See Your Profile Section (Uncarded, Directly on Plain Background)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text(
+                          'YOU CONTROL WHO SEES THIS',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.verified_user_rounded,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    RichText(
+                      text: TextSpan(
+                        style: AppTypography.bodyMd,
+                        children: const <TextSpan>[
+                          TextSpan(text: 'Shared with: '),
+                          TextSpan(
+                            text: 'PMEGP scheme application',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => context.push(AppRoutes.consent),
+                      icon: const Text('Manage sharing'),
+                      label: const Icon(Icons.chevron_right_rounded, size: 16),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 80),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEvidenceTile({
+    required String imageUrl,
+    required String label,
+  }) {
+    return Stack(
+      children: <Widget>[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.network(
+            imageUrl,
+            width: double.infinity,
+            height: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(
+              color: AppColors.surfaceContainer,
+              child: const Icon(
+                Icons.image_outlined,
+                color: AppColors.textSecondary,
               ),
             ),
-        ],
+          ),
+        ),
+        Positioned(
+          bottom: 6,
+          left: 6,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.90),
+              borderRadius: BorderRadius.circular(9999),
+            ),
+            child: Text(
+              label,
+              style: AppTypography.labelSm.copyWith(color: AppColors.primary),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReadinessPill(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.subtleMintSurface,
+        border: Border.all(color: AppColors.onPrimaryContainer),
+        borderRadius: BorderRadius.circular(9999),
+      ),
+      child: Text(
+        label,
+        style: AppTypography.labelMd.copyWith(color: AppColors.primary),
       ),
     );
   }

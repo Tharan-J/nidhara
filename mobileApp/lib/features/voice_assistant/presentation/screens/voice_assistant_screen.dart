@@ -8,19 +8,17 @@ import '../../../../app/theme/app_motion.dart';
 import '../../../../app/theme/app_radius.dart';
 import '../../../../app/theme/app_spacing.dart';
 import '../../../../app/theme/theme_extensions.dart';
+import '../../../../core/localization/supported_language.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../shared/providers/core_providers.dart';
 import '../../../../shared/widgets/financial_widgets.dart';
-import '../../../../shared/widgets/motion_widgets.dart';
-import '../../../../shared/widgets/nidhara_common_widgets.dart';
-import '../../../../shared/widgets/nidhara_logo_mark.dart';
 import '../../../../shared/widgets/nidhara_scaffold.dart';
 import '../../../../shared/widgets/voice_widgets.dart';
 import '../../domain/entities/voice_session_state.dart';
 import '../controllers/voice_session_controller.dart';
 
-/// Screen 07 — Primary Voice Assistant Experience.
+/// Screen 07 — Authoritative Voice Assistant Experience matching design/voice assistant/code.html.
 class VoiceAssistantScreen extends ConsumerStatefulWidget {
   const VoiceAssistantScreen({super.key});
 
@@ -31,7 +29,7 @@ class VoiceAssistantScreen extends ConsumerStatefulWidget {
 
 class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   final TextEditingController _textController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
+  String? _selectedPrompt;
 
   Future<void> _pickMultiFileAttachments() async {
     try {
@@ -73,39 +71,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   @override
   void dispose() {
     _textController.dispose();
-    _scrollController.dispose();
     super.dispose();
-  }
-
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  String _phaseStatusText(VoiceSessionPhase phase, AppLocalizations l10n) {
-    return switch (phase) {
-      VoiceSessionPhase.idle => l10n.voiceIdle,
-      VoiceSessionPhase.permissionRequired => l10n.voicePermissionNeeded,
-      VoiceSessionPhase.connecting => 'Connecting...',
-      VoiceSessionPhase.listening => l10n.voiceListening,
-      VoiceSessionPhase.transcribing => 'Transcribing speech...',
-      VoiceSessionPhase.understanding => l10n.voiceThinking,
-      VoiceSessionPhase.waitingForUserInput => l10n.voiceIdle,
-      VoiceSessionPhase.confirmationRequired => l10n.voiceConfirmTitle,
-      VoiceSessionPhase.executing => 'Saving...',
-      VoiceSessionPhase.speaking => l10n.voiceSpeaking,
-      VoiceSessionPhase.completed => 'Ready for your next question',
-      VoiceSessionPhase.offline => l10n.voiceOffline,
-      VoiceSessionPhase.error => 'Something went wrong — please retry or type',
-      VoiceSessionPhase.cancelled => 'Conversation paused',
-    };
   }
 
   Future<void> _showConfirmationModal(VoiceActionProposal proposal) async {
@@ -123,7 +89,8 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
       builder: (sheetContext) {
         return ConfirmationSheet(
           title: l10n.voiceConfirmTitle,
-          description: 'NIDHARA never writes financial records without your confirmation.',
+          description:
+              'NIDHARA never writes financial records without your confirmation.',
           details: <String, String>{
             if (draft != null) ...<String, String>{
               'Type': draft.type.name.toUpperCase(),
@@ -153,18 +120,145 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
     );
   }
 
+  void _showTextInputSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+            top: 20,
+            left: 16,
+            right: 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: TextField(
+                      controller: _textController,
+                      autofocus: true,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (val) {
+                        Navigator.of(sheetContext).pop();
+                        if (val.trim().isNotEmpty) {
+                          _textController.clear();
+                          ref
+                              .read(voiceSessionControllerProvider.notifier)
+                              .submitUtterance(val);
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        hintText: 'Type your question or sale entry...',
+                        prefixIcon: Icon(Icons.keyboard_outlined),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.send_rounded),
+                    color: Theme.of(context).primaryColor,
+                    onPressed: () {
+                      final text = _textController.text;
+                      Navigator.of(sheetContext).pop();
+                      if (text.trim().isNotEmpty) {
+                        _textController.clear();
+                        ref
+                            .read(voiceSessionControllerProvider.notifier)
+                            .submitUtterance(text);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showLanguageSelectorMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final currentLang = ref.watch(languageProvider);
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.55,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                  child: Text(
+                    'Select Assistant Language',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: SupportedLanguage.values.length,
+                    itemBuilder: (context, index) {
+                      final lang = SupportedLanguage.values[index];
+                      final isSelected = currentLang == lang;
+                      return ListTile(
+                        title: Text(lang.nativeName),
+                        subtitle: Text(lang.englishName),
+                        trailing: isSelected
+                            ? const Icon(
+                                Icons.check_circle_rounded,
+                                color: Color(0xFF0B5D3B),
+                              )
+                            : null,
+                        onTap: () {
+                          ref
+                              .read(languageProvider.notifier)
+                              .selectLanguage(lang);
+                          Navigator.of(sheetContext).pop();
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _navigateToHome() {
+    ref.read(voiceSessionControllerProvider.notifier).cancelPendingOrActive();
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutes.home);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final colors = context.nidharaColors;
-    final lang = ref.watch(languageProvider);
+    final currentLang = ref.watch(languageProvider);
     final sessionState = ref.watch(voiceSessionControllerProvider);
     final controller = ref.read(voiceSessionControllerProvider.notifier);
 
     ref.listen<VoiceSessionState>(voiceSessionControllerProvider, (prev, next) {
-      if (prev?.messages.length != next.messages.length) {
-        _scrollToBottom();
-      }
       if (prev?.phase != VoiceSessionPhase.confirmationRequired &&
           next.phase == VoiceSessionPhase.confirmationRequired &&
           next.pendingProposal != null) {
@@ -172,426 +266,387 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
       }
     });
 
-    final quickPrompts = lang.code == 'ta'
-        ? const <String>[
-            'இன்னைக்கு 5000 ரூபாய் வியாபாரம் ஆச்சு',
-            'துணி வாங்க 2000 ரூபாய் செலவு ஆச்சு',
-            'என்ன திட்டம் எனக்கு கிடைக்கும்?',
-            'என்னோட வருமானம் எவ்வளவு?',
-            'எனக்கு கடன் வேணும்',
-            'இந்த பில்லை சேமிச்சுக்கோ',
-          ]
-        : const <String>[
-            'Today I had 5000 rupees sales',
-            'Spent 2000 rupees to buy fabric',
-            'Which scheme fits my business?',
-            'How much is my income?',
-            'I need a business loan',
-            'Upload a bill',
-          ];
-
     final isListening = sessionState.phase == VoiceSessionPhase.listening;
 
+    final promptChips = currentLang.code == 'ta'
+        ? const <String>['தையல் கடன்', 'பில் பதிவேற்றம்', 'நிலை சரிபார்']
+        : const <String>['Tailoring Loan', 'Upload Bills', 'Check Status'];
+
     return NidharaScaffold(
-      appBar: NidharaAppBar(
-        title: l10n.voiceTitle,
-        leading: AccessibleIconButton(
-          icon: Icons.close_rounded,
-          tooltip: l10n.voiceEndConversation,
-          onPressed: () {
-            controller.cancelPendingOrActive();
-            context.pop();
-          },
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () {
-              controller.cancelPendingOrActive();
-              context.pop();
-            },
-            child: Text(l10n.voiceEndConversation),
-          ),
-        ],
-      ),
-      body: Column(
+      body: Stack(
         children: <Widget>[
-          // Friendly Assistant Header + Demo Notice
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: NidharaCard(
-              backgroundColor: colors.mintSurface,
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+          // Subtle Ambient Background Glows
+          Positioned(
+            top: -60,
+            left: MediaQuery.of(context).size.width / 2 - 144,
+            child: Container(
+              width: 288,
+              height: 288,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.mintSurface.withValues(alpha: 0.8),
+              ),
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.of(context).size.height * 0.33,
+            right: -48,
+            child: Container(
+              width: 192,
+              height: 192,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0x80FFF1C9),
+              ),
+            ),
+          ),
+
+          // Main Screen Layout
+          Column(
+            children: <Widget>[
+              const SizedBox(height: 12),
+              // Top Navigation Bar (Back button -> Home, Title, Language selector)
+              SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      const NidharaLogoMark(size: 38),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              '${l10n.appName} • ${lang.nativeName}',
-                              style: Theme.of(context).textTheme.titleMedium,
+                      // Circular Back Button (Proceeds to Home page)
+                      Material(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: _navigateToHome,
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: colors.cardBorder),
                             ),
-                            Text(
-                              _phaseStatusText(sessionState.phase, l10n),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: colors.forestGreen),
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              color: colors.primaryText,
+                              size: 22,
                             ),
-                          ],
-                        ),
-                      ),
-                      if (sessionState.isBusy)
-                        TextButton(
-                          onPressed: controller.cancelPendingOrActive,
-                          child: Text(l10n.cancelAction),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          if (sessionState.phase == VoiceSessionPhase.permissionRequired)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: NidharaCard(
-                backgroundColor: colors.inProgressBackground,
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: <Widget>[
-                    Icon(Icons.mic_off_rounded, color: colors.inProgressText),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.voicePermissionNeeded,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: colors.inProgressText),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => ref
-                          .read(permissionServiceProvider)
-                          .openDeviceSettings(),
-                      child: const Text('Settings'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-          if (sessionState.phase == VoiceSessionPhase.error &&
-              sessionState.errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: ErrorState(
-                message: sessionState.errorMessage!,
-                retryLabel: l10n.retryAction,
-                onRetry: controller.resetToIdle,
-              ),
-            ),
-
-          // Conversation Timeline
-          Expanded(
-            child: ListView.separated(
-              controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              itemCount: sessionState.messages.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-              itemBuilder: (context, index) {
-                final msg = sessionState.messages[index];
-                if (msg.role == VoiceSpeakerRole.user) {
-                  return UserMessageBubble(text: msg.text);
-                }
-
-                final proposal = msg.proposal;
-                final hasActionCard =
-                    proposal != null &&
-                    proposal.targetRoute != null &&
-                    AppRoutes.voiceNavigableRoutes.contains(
-                      proposal.targetRoute,
-                    );
-
-                return AssistantMessageBubble(
-                  text: msg.text,
-                  replayLabel: l10n.voiceReplay,
-                  isSpeaking: sessionState.activeReplayMessageId == msg.id,
-                  onReplay: () => controller.replayMessage(msg),
-                  footer: hasActionCard
-                      ? OutlinedButton.icon(
-                          onPressed: () => context.push(proposal.targetRoute!),
-                          icon: const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
                           ),
-                          label: Text(proposal.titleForLanguage(lang.code)),
-                        )
-                      : proposal != null &&
-                            proposal.requiresConfirmation &&
-                            sessionState.pendingProposal != null
-                      ? ElevatedButton(
-                          onPressed: () => _showConfirmationModal(proposal),
-                          child: Text(proposal.titleForLanguage(lang.code)),
-                        )
-                      : null,
-                );
-              },
-            ),
-          ),
-
-          // Attachment Tray (Multi-file Previews & Upload Progress)
-          if (sessionState.attachments.isNotEmpty)
-            Container(
-              height: 58,
-              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: sessionState.attachments.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final item = sessionState.attachments[index];
-                  final isPdf = item.extension.toLowerCase() == 'pdf';
-                  final sizeKb = (item.sizeBytes / 1024).round();
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.whiteCard,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: colors.cardBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          isPdf
-                              ? Icons.picture_as_pdf_rounded
-                              : Icons.image_rounded,
-                          color: colors.forestGreen,
-                          size: 20,
                         ),
-                        const SizedBox(width: 6),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            SizedBox(
-                              width: 110,
-                              child: Text(
-                                item.filename,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelMedium,
-                              ),
+                      ),
+                      // Screen Title
+                      Text(
+                        'Voice Assistant',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: colors.primaryText,
+                              fontWeight: FontWeight.w700,
                             ),
-                            Row(
+                      ),
+                      // Language Selector Dropdown Pill
+                      Material(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        borderRadius: AppRadius.pillRadius,
+                        child: InkWell(
+                          borderRadius: AppRadius.pillRadius,
+                          onTap: _showLanguageSelectorMenu,
+                          child: Container(
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              borderRadius: AppRadius.pillRadius,
+                              border: Border.all(color: colors.cardBorder),
+                            ),
+                            child: Row(
                               children: <Widget>[
                                 Text(
-                                  '${sizeKb}KB',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  currentLang.nativeName,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(
+                                        color: colors.forestGreen,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                 ),
                                 const SizedBox(width: 4),
-                                if (item.status == AttachmentStatus.uploading)
-                                  SizedBox(
-                                    width: 32,
-                                    child: LinearProgressIndicator(
-                                      value: item.progress,
-                                      minHeight: 3,
-                                      color: colors.forestGreen,
-                                    ),
-                                  )
-                                else if (item.status ==
-                                    AttachmentStatus.uploaded)
-                                  Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 14,
-                                    color: colors.forestGreen,
-                                  )
-                                else if (item.status == AttachmentStatus.error)
-                                  Icon(
-                                    Icons.error_outline_rounded,
-                                    size: 14,
-                                    color: colors.inProgressText,
-                                  ),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: colors.forestGreen,
+                                ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                          onPressed: () => controller.removeAttachment(item.id),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Centerpiece: Siri-inspired Waveform & Voice-First Hero
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        // Glowing Fluid Orb & 7-Bar Waveform
+                        SizedBox(
+                          width: 256,
+                          height: 176,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: <Widget>[
+                              Container(
+                                width: 208,
+                                height: 144,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(9999),
+                                  gradient: const RadialGradient(
+                                    colors: <Color>[
+                                      Color(0xFFE3F2EA),
+                                      Color(0x66A8F3C6),
+                                      Color(0x99FFF1C9),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              FrostedWaveformPill(isListening: isListening),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Frosted Glass Identity Badge ("Yours Nidhara")
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            borderRadius: AppRadius.pillRadius,
+                            border: Border.all(color: colors.cardBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: colors.leafGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Yours Nidhara',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: colors.secondaryText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Hero Headline
+                        Text(
+                          'Speak your business',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineMedium
+                              ?.copyWith(
+                                color: colors.primaryText,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+
+                        // Dynamic Subtext
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: Text(
+                            _selectedPrompt != null
+                                ? 'Helping you with "$_selectedPrompt"…'
+                                : (isListening
+                                    ? 'Listening… speak naturally in your language.'
+                                    : 'Tell me about your work, loan needs, or documents.'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: colors.secondaryText,
+                                ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+
+                        // 3 Frosted Glass Rounded Quick-Prompt Chips
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: promptChips.map((prompt) {
+                            final isSelected = _selectedPrompt == prompt;
+                            return ChoiceChip(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9999),
+                              ),
+                              label: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                child: Text(prompt),
+                              ),
+                              selected: isSelected,
+                              selectedColor: colors.mintSurface,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.75),
+                              labelStyle: TextStyle(
+                                color: isSelected
+                                    ? colors.forestGreen
+                                    : colors.primaryText,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? colors.forestGreen
+                                    : colors.cardBorder,
+                              ),
+                              onSelected: (_) {
+                                setState(() => _selectedPrompt = prompt);
+                                controller.submitUtterance(prompt);
+                              },
+                            );
+                          }).toList(),
                         ),
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
-
-          // Quick Prompts + Attachment CTA
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: <Widget>[
-                ActionChip(
-                  avatar: const Icon(Icons.add_a_photo_outlined, size: 16),
-                  backgroundColor: colors.subtleMintSurface,
-                  side: BorderSide(color: colors.forestGreen.withValues(alpha: 0.3)),
-                  label: const Text('+ Attach Documents (PDF/Images)'),
-                  onPressed: _pickMultiFileAttachments,
+                  ),
                 ),
-                const SizedBox(width: 8),
-                ...quickPrompts.map(
-                  (prompt) => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ActionChip(
-                      backgroundColor: colors.whiteCard,
-                      side: BorderSide(color: colors.cardBorder),
-                      label: Text(prompt),
-                      onPressed: () => controller.submitUtterance(prompt),
+              ),
+
+              // Bottom Curved Frosted Glassmorphic Dock
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.88),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.elliptical(200, 48),
+                  ),
+                  border: Border(
+                    top: BorderSide(
+                      color: colors.cardBorder.withValues(alpha: 0.9),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          // Type Instead Input Row (Accessible Alternative)
-          if (sessionState.isTextInputVisible)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: <Widget>[
-                  IconButton(
-                    icon: const Icon(Icons.add_circle_outline_rounded),
-                    tooltip: 'Attach documents',
-                    color: colors.forestGreen,
-                    onPressed: _pickMultiFileAttachments,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: TextField(
-                      controller: _textController,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (val) {
-                        _textController.clear();
-                        controller.submitUtterance(val);
-                      },
-                      decoration: InputDecoration(
-                        hintText: l10n.voiceInputHint,
-                      ),
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x0F000000),
+                      blurRadius: 24,
+                      offset: Offset(0, -8),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  AccessibleIconButton(
-                    icon: Icons.send_rounded,
-                    tooltip: 'Send message',
-                    color: Colors.white,
-                    backgroundColor: colors.forestGreen,
-                    onPressed: () {
-                      final text = _textController.text;
-                      _textController.clear();
-                      controller.submitUtterance(text);
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-          // Bottom Voice Dock: Waveform + Concentric Ripple Mic + Type Instead
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-            decoration: BoxDecoration(
-              color: colors.whiteCard,
-              border: Border(top: BorderSide(color: colors.cardBorder)),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.xl),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                AudioWaveform(
-                  amplitudes: sessionState.amplitudes,
-                  isActive: isListening,
-                  color: isListening
-                      ? colors.sunriseOrange
-                      : colors.forestGreen,
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: <Widget>[
-                    TextButton.icon(
-                      onPressed: () => controller.toggleTextInput(
-                        !sessionState.isTextInputVisible,
+                    // Left: Document Upload '+' Button
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _pickMultiFileAttachments,
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: colors.cardBorder),
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 24,
+                            color: colors.primaryText,
+                          ),
+                        ),
                       ),
-                      icon: const Icon(Icons.keyboard_alt_outlined),
-                      label: Text(l10n.voiceTypeInstead),
                     ),
+
+                    // Center: Large Glowing Deep-Green Microphone Hub
                     VoiceRipple(
                       isActive: isListening,
                       size: 112,
-                      micDiameter: 56,
-                      color: isListening
-                          ? colors.sunriseOrange
-                          : colors.forestGreen,
-                      child: TactilePressScale(
-                        child: Semantics(
-                          button: true,
-                          label: isListening ? 'Stop listening' : l10n.speakNow,
-                          child: Material(
-                            color: isListening
-                                ? colors.sunriseOrange
-                                : colors.forestGreen,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () {
-                                if (isListening) {
-                                  controller.stopListeningAndProcess();
-                                } else {
-                                  controller.startListening();
-                                }
-                              },
-                              child: SizedBox(
-                                width: 68,
-                                height: 68,
-                                child: Icon(
-                                  isListening
-                                      ? Icons.stop_rounded
-                                      : Icons.mic_rounded,
-                                  color: isListening
-                                      ? colors.primaryText
-                                      : Colors.white,
-                                  size: 32,
-                                ),
-                              ),
+                      micDiameter: 80,
+                      color: colors.forestGreen,
+                      child: Material(
+                        color: colors.forestGreen,
+                        shape: const CircleBorder(),
+                        elevation: 4,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () {
+                            if (isListening) {
+                              controller.stopListeningAndProcess();
+                            } else {
+                              controller.startListening();
+                            }
+                          },
+                          child: SizedBox(
+                            width: 80,
+                            height: 80,
+                            child: Icon(
+                              isListening
+                                  ? Icons.stop_rounded
+                                  : Icons.mic_rounded,
+                              color: Colors.white,
+                              size: 32,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () => context.push(AppRoutes.dailyLedger),
-                      icon: const Icon(Icons.edit_note_rounded),
-                      label: const Text('Manual'),
+
+                    // Right: Keyboard Input Button
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _showTextInputSheet,
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: colors.cardBorder),
+                          ),
+                          child: Icon(
+                            Icons.keyboard_rounded,
+                            size: 22,
+                            color: colors.primaryText,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

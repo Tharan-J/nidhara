@@ -1,0 +1,22 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700&display=swap');
+
+.landing-root {
+  --navy: #10264B;
+  --teal: #087F78;
+  --green: #20B85A;
+  --orange: #FF792E;
+  --cream: #FFFDF7;
+  --mint: #DDF5EC;
+  --lightblue: #E8F4F8;
+
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: #FFFDF7;
+  color: #10264B;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
+.landing-root ::selection {
+  background-color: #087F78;
+  color: #FFFFFF;
+}

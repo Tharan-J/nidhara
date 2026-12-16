@@ -583,3 +583,89 @@ class UserMessageBubble extends StatelessWidget {
     );
   }
 }
+
+/// Frosted 7-bar animated waveform pill matching voice assistant/code.html.
+class FrostedWaveformPill extends StatefulWidget {
+  const FrostedWaveformPill({super.key, required this.isListening});
+
+  final bool isListening;
+
+  @override
+  State<FrostedWaveformPill> createState() => _FrostedWaveformPillState();
+}
+
+class _FrostedWaveformPillState extends State<FrostedWaveformPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animController;
+
+  static const List<({double height, double width, Color color})> _bars = [
+    (height: 20, width: 8, color: Color(0xFF8DD6AB)),
+    (height: 44, width: 10, color: Color(0xFF006E1F)),
+    (height: 80, width: 12, color: Color(0xFF0B5D3B)),
+    (height: 56, width: 10, color: Color(0xFF004429)),
+    (height: 64, width: 10, color: Color(0xFF006E1F)),
+    (height: 36, width: 8, color: Color(0xFFFFB869)),
+    (height: 20, width: 8, color: Color(0xFF8DD6AB)),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _animController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(9999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x0A0F2A5C),
+            blurRadius: 16,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: AnimatedBuilder(
+        animation: _animController,
+        builder: (context, _) {
+          final t = _animController.value;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: List<Widget>.generate(_bars.length, (index) {
+              final bar = _bars[index];
+              final wave = widget.isListening
+                  ? 0.5 + 0.5 * math.sin((t * 2 * math.pi) + (index * 0.7))
+                  : 1.0;
+              final scaledHeight = bar.height * (0.45 + 0.55 * wave);
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                width: bar.width,
+                height: scaledHeight,
+                decoration: BoxDecoration(
+                  color: bar.color,
+                  borderRadius: BorderRadius.circular(9999),
+                ),
+              );
+            }),
+          );
+        },
+      ),
+    );
+  }
+}
+
