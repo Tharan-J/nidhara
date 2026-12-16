@@ -54,6 +54,11 @@ abstract final class AppConfig {
 
   static bool get hasLiveBackend => apiBaseUrl.trim().isNotEmpty;
 
+  /// Seeded PostgreSQL business UUID for Lakshmi Tailoring & Boutique
+  /// (`backend/tests/data/*.pdf`).
+  static const String lakshmiDemoUserId =
+      '11111111-1111-4111-8111-111111111101';
+
   static const Duration connectTimeout = Duration(seconds: 12);
   static const Duration receiveTimeout = Duration(seconds: 25);
   static const Duration longReceiveTimeout = Duration(seconds: 90);

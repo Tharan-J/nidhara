@@ -70,6 +70,8 @@ export interface LlmUsageResponse {
   failure_rate_pct?: number;
   by_provider?: Record<string, { calls: number; tokens: number; cost_usd: number | null }>;
   by_model?: Record<string, { calls: number; tokens: number; cost_usd: number | null }>;
+  by_agent?: Record<string, { calls: number; tokens: number; cost_usd: number | null }>;
+  sarvam_observability?: { configured: boolean; instrumented: boolean; note: string };
   records?: LlmUsageRecord[];
   items?: LlmUsageRecord[];
   total?: number;
@@ -91,8 +93,76 @@ export interface GlobalWorkflowItem {
   duration_ms?: number | null;
   error_message?: string | null;
   participating_agents?: string[];
+  completed_nodes?: string[];
+  pending_clarification?: Record<string, unknown> | null;
+  retry_count?: number;
   failed_stages?: string[];
   revision: number;
+}
+
+export interface AdminDashboardSummary {
+  total_msmes: number;
+  verified_profiles: number;
+  scheme_eligible: number;
+  pending_reviews: number;
+  active_collections: number;
+  completed_workflows: number;
+  processing_workflows: number;
+  awaiting_clarification_workflows: number;
+  failed_workflows: number;
+  total_executions: number;
+  total_llm_calls: number;
+  total_tokens: number;
+  total_cost_usd: number | null;
+  postgres_ok: boolean;
+  gemini_configured: boolean;
+  sarvam_configured: boolean;
+}
+
+export interface AdminBusinessListItem {
+  user_id: string;
+  business_id: string;
+  name: string | null;
+  owner_name: string | null;
+  preferred_language: string;
+  sector: string | null;
+  collection_status: string;
+  completion_pct: number;
+  documents_count: number;
+  workflow_count: number;
+  evidence_node_count: number;
+}
+
+export interface ConversationListItem {
+  conversation_id: string;
+  user_id: string;
+  status: string;
+  current_intent: string | null;
+  clarification_count: number;
+  active_workflow_id: string | null;
+  updated_at: string | null;
+}
+
+export interface ConversationTraceResponse {
+  conversation: ConversationListItem;
+  turns: Array<{
+    turn_id: string;
+    turn_index: number;
+    role: string;
+    content: string;
+    intent: string | null;
+    workflow_id: string | null;
+    created_at: string | null;
+  }>;
+  workflows: Array<{
+    workflow_id: string;
+    turn_id: string | null;
+    workflow_type: string;
+    status: string;
+    duration_ms: number | null;
+  }>;
+  agent_executions: AgentExecutionItem[];
+  llm_calls: LlmUsageRecord[];
 }
 
 export interface AuditLogItem {
@@ -200,6 +270,100 @@ export function fetchCaseHealth(): Promise<ApiResponse<Record<string, unknown>>>
   return fetchAdminApi<Record<string, unknown>>("/api/v1/case/health", {
     cache: "no-store",
   });
+}
+
+export function fetchDashboardSummary(): Promise<ApiResponse<AdminDashboardSummary>> {
+  return fetchAdminApi<AdminDashboardSummary>("/api/v1/admin/dashboard/summary", {
+    cache: "no-store",
+  });
+}
+
+export function fetchBusinesses(params?: {
+  search?: string;
+  page?: number;
+  page_size?: number;
+}): Promise<ApiResponse<{ businesses: AdminBusinessListItem[]; total: number }>> {
+  return fetchAdminApi<{ businesses: AdminBusinessListItem[]; total: number }>(
+    withQuery("/api/v1/admin/businesses", params),
+    { cache: "no-store" }
+  );
+}
+
+export function fetchBusinessDetail(userId: string): Promise<ApiResponse<Record<string, unknown>>> {
+  return fetchAdminApi<Record<string, unknown>>(
+    `/api/v1/admin/businesses/${encodeURIComponent(userId)}`,
+    { cache: "no-store" }
+  );
+}
+
+export function fetchConversations(params?: {
+  page?: number;
+  page_size?: number;
+}): Promise<ApiResponse<{ conversations: ConversationListItem[]; total: number }>> {
+  return fetchAdminApi<{ conversations: ConversationListItem[]; total: number }>(
+    withQuery("/api/v1/admin/conversations", params),
+    { cache: "no-store" }
+  );
+}
+
+export function fetchConversationTrace(
+  conversationId: string
+): Promise<ApiResponse<ConversationTraceResponse>> {
+  return fetchAdminApi<ConversationTraceResponse>(
+    `/api/v1/admin/conversations/${encodeURIComponent(conversationId)}/trace`,
+    { cache: "no-store" }
+  );
+}
+
+export function fetchExecutionDetail(executionId: string): Promise<
+  ApiResponse<{ execution: AgentExecutionItem; llm_calls: LlmUsageRecord[] }>
+> {
+  return fetchAdminApi<{ execution: AgentExecutionItem; llm_calls: LlmUsageRecord[] }>(
+    `/api/v1/admin/agent-executions/${encodeURIComponent(executionId)}`,
+    { cache: "no-store" }
+  );
+}
+
+export function fetchOperationsGraph(
+  userId: string
+): Promise<ApiResponse<Record<string, unknown>>> {
+  return fetchAdminApi<Record<string, unknown>>(
+    `/api/v1/admin/operations/graph/${encodeURIComponent(userId)}`,
+    { cache: "no-store" }
+  );
+}
+
+export interface AdminDossierItem {
+  dossier_id: string;
+  user_id: string;
+  business_name?: string | null;
+  scheme_code?: string | null;
+  version: number;
+  generation_status: string;
+  pdf_available: boolean;
+  pdf_file_size?: number | null;
+  download_url?: string | null;
+  created_at?: string | null;
+  generated_at?: string | null;
+}
+
+export function fetchAdminDossiers(params?: {
+  page?: number;
+  page_size?: number;
+}): Promise<ApiResponse<{ dossiers: AdminDossierItem[]; total: number }>> {
+  return fetchAdminApi<{ dossiers: AdminDossierItem[]; total: number }>(
+    withQuery("/api/v1/admin/dossiers", params),
+    { cache: "no-store" }
+  );
+}
+
+export function fetchAdminDossierDetail(
+  dossierId: string
+): Promise<ApiResponse<AdminDossierItem & { dossier?: Record<string, unknown>; version_history?: AdminDossierItem[] }>> {
+  return fetchAdminApi<AdminDossierItem & { dossier?: Record<string, unknown>; version_history?: AdminDossierItem[] }>(
+    `/api/v1/admin/dossiers/${encodeURIComponent(dossierId)}`,
+    { cache: "no-store" }
+  );
 }
 
 export function formatLocalTimestamp(iso?: string | null): string {

@@ -103,10 +103,12 @@ const SECTION_TABS: Record<string, { label: string; href: string }[]> = {
     { label: "Agent Overview", href: "/operations/agents" },
     { label: "Workflow Monitor", href: "/operations/workflows" },
     { label: "Execution History", href: "/operations/explorer" },
+    { label: "Conversation Traces", href: "/operations/conversations" },
     { label: "Voice Operations", href: "/operations/voice-agent" },
   ],
   "/admin/approvals": [
     { label: "Review & Approval", href: "/admin/approvals" },
+    { label: "Loan Dossiers", href: "/operations/dossiers" },
     { label: "Scheme Updates", href: "/operations/scheme-intelligence" },
     { label: "Eligibility & Directory", href: "/business/schemes" },
     { label: "What-if Simulator", href: "/operations/simulations" },

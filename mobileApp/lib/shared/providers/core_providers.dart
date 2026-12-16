@@ -50,9 +50,15 @@ class AppModeNotifier extends Notifier<AppMode> {
   }
 
   Future<void> setMode(AppMode mode) async {
+    if (state == mode) return;
     state = mode;
     await ref.read(preferencesStorageProvider).setAppMode(mode.name);
     ref.read(appSessionProvider.notifier).setDemoMode(mode.isMock);
+    if (mode.isMock) {
+      ref.read(workflowSessionProvider.notifier).reset();
+    } else {
+      await ref.read(workflowSessionProvider.notifier).restoreFromStorage();
+    }
   }
 }
 
@@ -394,7 +400,19 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
 
   /// Ensures a canonical PostgreSQL UUID `user_id` exists via `POST /business`
   /// in Live Mode. Returns `businessId` (`user_id`) or `null` on failure.
-  Future<String?> ensureSession({String? businessId, String? sector}) {
+  Future<String?> ensureSession({
+    String? businessId,
+    String? businessName,
+    String? ownerName,
+    String? ownerGender,
+    String? preferredLanguage,
+    String? sector,
+    String? address,
+    String? phone,
+    String? panNumber,
+    String? udyamNumber,
+    double? annualTurnoverInr,
+  }) {
     if (ref.read(appModeProvider).isMock || !AppConfig.hasLiveBackend) {
       return Future<String?>.value(null);
     }
@@ -403,13 +421,31 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
     }
     return _inFlightEnsure ??= _doEnsureSession(
       businessId: businessId,
+      businessName: businessName,
+      ownerName: ownerName,
+      ownerGender: ownerGender,
+      preferredLanguage: preferredLanguage,
       sector: sector,
+      address: address,
+      phone: phone,
+      panNumber: panNumber,
+      udyamNumber: udyamNumber,
+      annualTurnoverInr: annualTurnoverInr,
     ).whenComplete(() => _inFlightEnsure = null);
   }
 
   Future<String?> _doEnsureSession({
     String? businessId,
+    String? businessName,
+    String? ownerName,
+    String? ownerGender,
+    String? preferredLanguage,
     String? sector,
+    String? address,
+    String? phone,
+    String? panNumber,
+    String? udyamNumber,
+    double? annualTurnoverInr,
   }) async {
     final restored = await restoreFromStorage();
     if (restored && state.businessId.isNotEmpty) {
@@ -417,13 +453,21 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
     }
 
     final prefs = ref.read(preferencesStorageProvider);
-    final ownerName =
+    final resolvedOwnerName =
+        ownerName ??
         ref.read(appSessionProvider).ownerName ??
-        await prefs.getUserName() ??
-        'Nidhara Business';
+        await prefs.getUserName();
+    final resolvedBusinessName =
+        (businessName != null && businessName.trim().isNotEmpty)
+        ? businessName.trim()
+        : (resolvedOwnerName ?? 'MSME Business');
     final resolvedSector = (sector != null && sector.trim().isNotEmpty)
         ? sector.trim()
-        : 'Retail';
+        : 'general';
+    final resolvedLang =
+        preferredLanguage ??
+        ref.read(languageProvider).code;
+    final resolvedGender = ownerGender ?? await prefs.getGender();
 
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
@@ -433,8 +477,16 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
             userId: (businessId != null && businessId.isNotEmpty)
                 ? businessId
                 : null,
-            name: ownerName,
+            name: resolvedBusinessName,
             sector: resolvedSector,
+            ownerName: resolvedOwnerName,
+            ownerGender: resolvedGender,
+            preferredLanguage: resolvedLang,
+            address: address,
+            phone: phone,
+            panNumber: panNumber,
+            udyamNumber: udyamNumber,
+            annualTurnoverInr: annualTurnoverInr,
           );
       final uid = (res['user_id'] ?? '').toString();
       await _persistIds(
@@ -506,6 +558,22 @@ class WorkflowSessionNotifier extends Notifier<WorkflowSessionState> {
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
     }
+  }
+
+  Future<void> activatePresetBusiness(String presetUserId) async {
+    await _persistIds(
+      sessionId: '',
+      businessId: presetUserId,
+      workflowId: '',
+    );
+    state = state.copyWith(
+      businessId: presetUserId,
+      sessionId: '',
+      workflowId: '',
+      intakeStatus: 'ACTIVE',
+      isLoading: false,
+      errorMessage: null,
+    );
   }
 
   void reset() {

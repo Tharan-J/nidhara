@@ -6,9 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
-from app.api.admin_routes import admin_router
+from app.api.admin_routes import admin_router, auth_router
 from app.core.config import settings
 from app.db.seed import seed_schemes_if_empty
+from app.db.seed_lakshmi_demo import seed_lakshmi_demo_business
 from app.db.session import SessionLocal
 from app.agents.graph import setup_checkpointer
 
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         seed_schemes_if_empty(db)
+        seed_lakshmi_demo_business(db)
     finally:
         db.close()
 
@@ -49,6 +51,7 @@ app.add_middleware(
 )
 app.mount("/media", StaticFiles(directory=settings.MEDIA_DIR), name="media")
 app.include_router(router)
+app.include_router(auth_router)
 app.include_router(admin_router)
 
 

@@ -10,7 +10,14 @@ from app.db.models import AgentTrace, WorkflowExecution
 
 logger = logging.getLogger(__name__)
 
-# Correlation context vars so nested LLM calls automatically inherit execution_id & workflow_id
+# Correlation context vars so nested LLM calls and agent executions keep separate IDs:
+# conversation_id, turn_id, workflow_id, execution_id
+current_conversation_id_var: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "current_conversation_id", default=None
+)
+current_turn_id_var: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "current_turn_id", default=None
+)
 current_execution_id_var: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
     "current_execution_id", default=None
 )
@@ -33,22 +40,30 @@ def record_workflow_start(
     business_id: Optional[str] = None,
     workflow_type: str = "msme_credit_readiness",
     current_stage: str = "intake",
+    conversation_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
 ) -> None:
     try:
         wf_uuid = _safe_uuid(workflow_id)
         if not wf_uuid:
             return
+        conv_uuid = _safe_uuid(conversation_id or current_conversation_id_var.get())
+        turn_uuid = _safe_uuid(turn_id or current_turn_id_var.get())
         db = SessionLocal()
         try:
             existing = db.query(WorkflowExecution).filter(WorkflowExecution.workflow_id == wf_uuid).first()
             if existing:
                 existing.status = "RUNNING"
                 existing.current_stage = current_stage
+                existing.conversation_id = conv_uuid or existing.conversation_id
+                existing.turn_id = turn_uuid or existing.turn_id
                 existing.revision = (existing.revision or 1) + 1
             else:
                 db.add(
                     WorkflowExecution(
                         workflow_id=wf_uuid,
+                        conversation_id=conv_uuid,
+                        turn_id=turn_uuid,
                         business_id=_safe_uuid(business_id),
                         workflow_type=workflow_type,
                         status="RUNNING",
@@ -130,6 +145,9 @@ def trace_node(agent_name: str, next_node_fn: Callable[[dict, dict], str] | None
             input_summary = f"source={task_type}, pending={len(state.get('pending_clarifications') or [])}"
 
             sess_uuid = _safe_uuid(session_id)
+            wf_uuid = _safe_uuid(state.get("workflow_id") or current_workflow_id_var.get() or session_id)
+            conv_uuid = _safe_uuid(state.get("conversation_id") or current_conversation_id_var.get())
+            turn_uuid = _safe_uuid(state.get("turn_id") or current_turn_id_var.get())
             biz_uuid = _safe_uuid(business_id)
             parent_exec_uuid = _safe_uuid(current_execution_id_var.get())
 
@@ -141,7 +159,9 @@ def trace_node(agent_name: str, next_node_fn: Callable[[dict, dict], str] | None
                         AgentTrace(
                             event_id=event_id,
                             session_id=sess_uuid,
-                            workflow_id=sess_uuid,
+                            conversation_id=conv_uuid,
+                            turn_id=turn_uuid,
+                            workflow_id=wf_uuid,
                             business_id=biz_uuid,
                             parent_execution_id=parent_exec_uuid,
                             agent_name=agent_name,
@@ -151,8 +171,8 @@ def trace_node(agent_name: str, next_node_fn: Callable[[dict, dict], str] | None
                             input_summary=input_summary,
                         )
                     )
-                    if sess_uuid:
-                        wf = db.query(WorkflowExecution).filter(WorkflowExecution.workflow_id == sess_uuid).first()
+                    if wf_uuid:
+                        wf = db.query(WorkflowExecution).filter(WorkflowExecution.workflow_id == wf_uuid).first()
                         if wf:
                             wf.current_stage = agent_name
                             wf.active_agent = agent_name
@@ -223,6 +243,11 @@ def trace_node(agent_name: str, next_node_fn: Callable[[dict, dict], str] | None
             existing_trace = list(state.get("agent_trace") or [])
             existing_trace.append(trace_entry)
             result["agent_trace"] = existing_trace
+            completed = list(state.get("completed_nodes") or [])
+            if agent_name not in completed:
+                completed.append(agent_name)
+            result["completed_nodes"] = completed
+            result["current_node"] = agent_name
 
             try:
                 db = SessionLocal()
@@ -235,6 +260,13 @@ def trace_node(agent_name: str, next_node_fn: Callable[[dict, dict], str] | None
                         row.output_summary = output_summary
                         row.decision_taken = str(decision)
                         row.next_node = next_node
+                    if wf_uuid:
+                        wf = db.query(WorkflowExecution).filter(WorkflowExecution.workflow_id == wf_uuid).first()
+                        if wf:
+                            wf.completed_nodes_json = completed
+                            pending_clars = result.get("pending_clarifications")
+                            if pending_clars is not None:
+                                wf.pending_clarification_json = pending_clars[0] if pending_clars else None
                     else:
                         db.add(
                             AgentTrace(

@@ -351,19 +351,24 @@ def stage_3_plausibility_check(
 
 def stage_4_assign_tier(
     source_type: str, confidence: str, extraction_failed: bool = False
-) -> Literal["T1_source_attested", "T2_owner_documentary", "T3_self_declared"]:
+) -> Literal["T1_source_attested", "T3_owner_documentary", "T4_self_declared"]:
     if extraction_failed:
-        return "T3_self_declared"
-    if source_type == "bank_integration":
+        return "T4_self_declared"
+    if source_type in {"bank_integration", "bank_statement"}:
         return "T1_source_attested"
     if source_type in {
         "invoice_photo",
+        "sales_invoice",
+        "purchase_invoice",
+        "receipt",
         "receipt_photo",
+        "handwritten_ledger",
         "handwritten_ledger_photo",
         "shop_photo",
+        "other_supporting",
     } and confidence in {"high", "medium"}:
-        return "T2_owner_documentary"
-    return "T3_self_declared"
+        return "T3_owner_documentary"
+    return "T4_self_declared"
 
 
 # ── Stage 5: Linking [rule-based, no LLM] ────────────────────────────────────

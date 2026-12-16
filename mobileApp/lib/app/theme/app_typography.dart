@@ -76,6 +76,15 @@ abstract final class AppTypography {
     color: AppColors.textPrimary,
   );
 
+  static const TextStyle titleMd = TextStyle(
+    fontFamily: 'Plus Jakarta Sans',
+    fontFamilyFallback: _indicFallbacks,
+    fontSize: 16,
+    height: 22 / 16,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textPrimary,
+  );
+
   static const TextStyle bodyLg = TextStyle(
     fontFamily: 'Plus Jakarta Sans',
     fontFamilyFallback: _indicFallbacks,

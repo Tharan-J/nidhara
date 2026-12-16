@@ -24,13 +24,22 @@ class Business(Base):
 
     user_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name = Column(Text, nullable=True)
+    owner_name = Column(Text, nullable=True)
+    owner_gender = Column(Text, nullable=True)
+    preferred_language = Column(Text, nullable=True, server_default="en")
+    phone = Column(Text, nullable=True)
     address = Column(Text, nullable=True)
     category = Column(Text, nullable=True)  # SC/ST/OBC/Minority/General
     constitution = Column(Text, nullable=True)
     date_of_establishment = Column(Date, nullable=True)
     pan_number = Column(Text, nullable=True)
+    udyam_number = Column(Text, nullable=True)
+    annual_turnover_inr = Column(Numeric, nullable=True)
     sector = Column(Text, nullable=True)  # tailoring / dairy / fabrication / ...
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class EvidenceGraph(Base):
@@ -112,13 +121,26 @@ class Dossier(Base):
 
     dossier_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(
-        UUID(as_uuid=True), ForeignKey("businesses.user_id"), nullable=True
+        UUID(as_uuid=True), ForeignKey("businesses.user_id"), nullable=True, index=True
     )
+    business_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     session_id = Column(UUID(as_uuid=True), nullable=True)
+    workflow_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     scheme_code = Column(
         Text, ForeignKey("schemes.scheme_code"), nullable=True
     )
     dossier_json = Column(JSONB, nullable=False)
+    explicit_requested_at = Column(DateTime(timezone=True), nullable=True)
+    generated_at = Column(DateTime(timezone=True), nullable=True)
+    generation_status = Column(
+        Text, nullable=False, server_default="completed", index=True
+    )  # pending | generating | completed | failed
+    pdf_storage_path = Column(Text, nullable=True)
+    pdf_file_size = Column(Integer, nullable=True)
+    version = Column(Integer, nullable=False, server_default="1")
+    data_snapshot_at = Column(DateTime(timezone=True), nullable=True)
+    input_hash = Column(Text, nullable=True, index=True)
+    error_message = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -127,6 +149,8 @@ class LLMCallLog(Base):
 
     call_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    conversation_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    turn_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     execution_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     workflow_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     agent_name = Column(Text, nullable=True, index=True)
@@ -155,6 +179,8 @@ class AgentTrace(Base):
 
     event_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     session_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    conversation_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    turn_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     workflow_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     business_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     parent_execution_id = Column(UUID(as_uuid=True), nullable=True)
@@ -175,6 +201,8 @@ class WorkflowExecution(Base):
     __tablename__ = "workflow_executions"
 
     workflow_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    turn_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     business_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     workflow_type = Column(Text, nullable=False, server_default="msme_credit_readiness")
     status = Column(Text, nullable=False, server_default="RUNNING", index=True)
@@ -184,7 +212,54 @@ class WorkflowExecution(Base):
     ended_at = Column(DateTime(timezone=True), nullable=True)
     duration_ms = Column(Integer, nullable=True)
     error_message = Column(Text, nullable=True)
+    completed_nodes_json = Column(JSONB, nullable=False, server_default="[]")
+    pending_clarification_json = Column(JSONB, nullable=True)
+    retry_count = Column(Integer, nullable=False, server_default="0")
     revision = Column(Integer, nullable=False, server_default="1")
+
+
+class ConversationSession(Base):
+    __tablename__ = "conversation_sessions"
+
+    conversation_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("businesses.user_id"), nullable=False, index=True
+    )
+    status = Column(Text, nullable=False, server_default="active", index=True)
+    current_intent = Column(Text, nullable=True)
+    collected_context_json = Column(JSONB, nullable=False, server_default="{}")
+    missing_fields_json = Column(JSONB, nullable=False, server_default="[]")
+    pending_questions_json = Column(JSONB, nullable=False, server_default="[]")
+    evidence_candidates_json = Column(JSONB, nullable=False, server_default="[]")
+    agent_findings_json = Column(JSONB, nullable=False, server_default="{}")
+    clarification_count = Column(Integer, nullable=False, server_default="0")
+    active_workflow_id = Column(UUID(as_uuid=True), nullable=True)
+    version = Column(Integer, nullable=False, server_default="1")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ConversationTurn(Base):
+    __tablename__ = "conversation_turns"
+
+    turn_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("conversation_sessions.conversation_id"),
+        nullable=False,
+        index=True,
+    )
+    turn_index = Column(Integer, nullable=False)
+    idempotency_key = Column(Text, nullable=True)
+    role = Column(Text, nullable=False)  # "user" | "assistant"
+    content = Column(Text, nullable=False)
+    language_code = Column(Text, nullable=False, server_default="en")
+    intent = Column(Text, nullable=True)
+    workflow_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    response_payload_json = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
 class CounterpartyAlias(Base):
@@ -197,3 +272,59 @@ class CounterpartyAlias(Base):
     raw_name = Column(Text, nullable=False)
     canonical_name = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class CollectionSession(Base):
+    __tablename__ = "collection_sessions"
+
+    collection_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("businesses.user_id"), nullable=False, index=True
+    )
+    status = Column(
+        Text, nullable=False, server_default="collecting", index=True
+    )  # collecting | ready_for_processing | processing | awaiting_clarification | completed | failed
+    checklist_json = Column(JSONB, nullable=False, server_default="{}")
+    missing_fields_json = Column(JSONB, nullable=False, server_default="[]")
+    completion_pct = Column(Integer, nullable=False, server_default="0")
+    workflow_id = Column(UUID(as_uuid=True), nullable=True, index=True)
+    processing_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class UploadedDocument(Base):
+    __tablename__ = "uploaded_documents"
+
+    document_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("businesses.user_id"), nullable=False, index=True
+    )
+    collection_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("collection_sessions.collection_id"),
+        nullable=True,
+        index=True,
+    )
+    original_filename = Column(Text, nullable=False)
+    mime_type = Column(Text, nullable=False)
+    file_size_bytes = Column(Integer, nullable=False)
+    storage_path = Column(Text, nullable=False)
+    media_url = Column(Text, nullable=False)
+    document_category = Column(
+        Text, nullable=True, index=True
+    )  # bank_statement | sales_invoice | purchase_invoice | receipt | handwritten_ledger | other_supporting | unsupported
+    classification_confidence = Column(Text, nullable=True)
+    processing_status = Column(
+        Text, nullable=False, server_default="uploaded", index=True
+    )  # uploaded | classified | extracted | failed | unsupported | committed_to_bteg
+    extracted_data_json = Column(JSONB, nullable=True)
+    evidence_node_ids_json = Column(JSONB, nullable=False, server_default="[]")
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

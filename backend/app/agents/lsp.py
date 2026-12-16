@@ -121,7 +121,7 @@ def _compute_graph_stats(graph_view: EvidenceGraphView, business: Optional[Busin
         if d_str:
             ym = str(d_str)[:7]
             all_months.add(ym)
-            if n.get("tier") in {"T1_source_attested", "T2_owner_documentary"} and n.get("category") == "revenue":
+            if n.get("tier") in {"T1_source_attested", "T3_owner_documentary"} and n.get("category") == "revenue":
                 t1_t2_months.add(ym)
 
     vintage_months = 0
@@ -379,7 +379,9 @@ def lsp_node(state: dict[str, Any]) -> dict[str, Any]:
                     "amount": res["requested_amount"],
                     "purpose": res["purpose_classification"],
                 },
-            },
+            }
+            if state.get("explicit_dossier_request")
+            else None,
         }
     finally:
         db.close()

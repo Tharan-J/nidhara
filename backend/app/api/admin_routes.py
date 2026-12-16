@@ -1,24 +1,82 @@
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, text
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
+from app.core.auth import (
+    create_admin_token,
+    require_admin,
+    verify_admin_credentials,
+)
 from app.core.config import settings
 from app.db.models import (
     AgentTrace,
     Business,
     Clarification,
+    CollectionSession,
+    ConversationSession,
+    ConversationTurn,
     Dossier,
     EvidenceGraph,
     LLMCallLog,
     Scheme,
+    UploadedDocument,
     WorkflowExecution,
 )
 from app.db.session import get_db
+from app.services.business_intelligence import compute_business_intelligence
+from app.services.collection import serialize_business, serialize_document
+from app.services.dossier import serialize_dossier_metadata
+from app.services.graph_store import load_graph_view
 
-admin_router = APIRouter()
+auth_router = APIRouter()
+admin_router = APIRouter(dependencies=[Depends(require_admin)])
+
+
+class AdminLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@auth_router.post("/api/v1/auth/login")
+def admin_login(payload: AdminLoginRequest):
+    if not settings.ADMIN_LOGIN_EMAIL or not settings.ADMIN_PASSWORD:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin credentials are not configured on the backend (set ADMIN_LOGIN_EMAIL and ADMIN_PASSWORD).",
+        )
+    if not verify_admin_credentials(payload.email, payload.password):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    token = create_admin_token(email=payload.email, name="Nidhara Admin", role="ADMIN")
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": settings.ADMIN_TOKEN_TTL_SECONDS,
+        "user": {
+            "email": payload.email.strip().lower(),
+            "name": "Nidhara Admin",
+            "role": "ADMIN",
+        },
+    }
+
+
+@auth_router.get("/api/v1/auth/me")
+def admin_me(claims: dict = Depends(require_admin)):
+    return {
+        "email": claims.get("sub"),
+        "name": claims.get("name", "Nidhara Admin"),
+        "role": claims.get("role", "ADMIN"),
+    }
+
+
+@auth_router.post("/api/v1/auth/logout")
+def admin_logout():
+    return {"status": "logged_out"}
 
 # Registered LangGraph agents in the Nidhara pipeline
 REGISTERED_AGENTS = [
@@ -156,11 +214,193 @@ def admin_dashboard_summary(db: Session = Depends(get_db)):
         .scalar()
         or 0
     )
+    active_collections = (
+        db.query(func.count(CollectionSession.collection_id))
+        .filter(CollectionSession.status.in_(["collecting", "ready_for_processing", "processing", "awaiting_clarification"]))
+        .scalar()
+        or 0
+    )
+    completed_workflows = (
+        db.query(func.count(WorkflowExecution.workflow_id))
+        .filter(WorkflowExecution.status == "COMPLETED")
+        .scalar()
+        or 0
+    )
+    processing_workflows = (
+        db.query(func.count(WorkflowExecution.workflow_id))
+        .filter(WorkflowExecution.status == "RUNNING")
+        .scalar()
+        or 0
+    )
+    awaiting_clarification_workflows = (
+        db.query(func.count(WorkflowExecution.workflow_id))
+        .filter(WorkflowExecution.status == "AWAITING_REVIEW")
+        .scalar()
+        or 0
+    )
+    failed_workflows = (
+        db.query(func.count(WorkflowExecution.workflow_id))
+        .filter(WorkflowExecution.status == "FAILED")
+        .scalar()
+        or 0
+    )
+    total_executions = db.query(func.count(AgentTrace.event_id)).scalar() or 0
+    total_llm_calls = db.query(func.count(LLMCallLog.call_id)).scalar() or 0
+    total_tokens = db.query(func.coalesce(func.sum(LLMCallLog.total_tokens), 0)).scalar() or 0
+    cost_sum = db.query(func.sum(LLMCallLog.cost_usd)).scalar()
+    postgres_ok = False
+    try:
+        db.execute(text("SELECT 1"))
+        postgres_ok = True
+    except Exception:
+        postgres_ok = False
+
     return {
         "total_msmes": int(total_msmes),
         "verified_profiles": int(verified_profiles),
         "scheme_eligible": int(scheme_eligible),
         "pending_reviews": int(pending_reviews),
+        "active_collections": int(active_collections),
+        "completed_workflows": int(completed_workflows),
+        "processing_workflows": int(processing_workflows),
+        "awaiting_clarification_workflows": int(awaiting_clarification_workflows),
+        "failed_workflows": int(failed_workflows),
+        "total_executions": int(total_executions),
+        "total_llm_calls": int(total_llm_calls),
+        "total_tokens": int(total_tokens),
+        "total_cost_usd": round(float(cost_sum), 6) if cost_sum is not None else None,
+        "postgres_ok": postgres_ok,
+        "gemini_configured": bool(settings.effective_gemini_api_key),
+        "sarvam_configured": bool(settings.SARVAM_API_KEY),
+    }
+
+
+# ── Business Management ──────────────────────────────────────────────────────
+
+@admin_router.get("/api/v1/admin/businesses")
+def admin_list_businesses(
+    search: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Business)
+    if search and search.strip():
+        sq = f"%{search.strip()}%"
+        q = q.filter(
+            or_(
+                Business.name.ilike(sq),
+                Business.owner_name.ilike(sq),
+                Business.sector.ilike(sq),
+            )
+        )
+    total = q.count()
+    rows = (
+        q.order_by(Business.created_at.desc().nullslast())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    out = []
+    for b in rows:
+        coll = (
+            db.query(CollectionSession)
+            .filter(CollectionSession.user_id == b.user_id)
+            .order_by(CollectionSession.created_at.desc())
+            .first()
+        )
+        doc_count = (
+            db.query(func.count(UploadedDocument.document_id))
+            .filter(UploadedDocument.user_id == b.user_id)
+            .scalar()
+            or 0
+        )
+        wf_count = (
+            db.query(func.count(WorkflowExecution.workflow_id))
+            .filter(WorkflowExecution.business_id == b.user_id)
+            .scalar()
+            or 0
+        )
+        view = load_graph_view(str(b.user_id), db)
+        out.append({
+            **serialize_business(b),
+            "collection_status": coll.status if coll else "none",
+            "completion_pct": coll.completion_pct if coll else 0,
+            "documents_count": int(doc_count),
+            "workflow_count": int(wf_count),
+            "evidence_node_count": view.node_count(),
+            "tier_breakdown": view.tier_breakdown(),
+        })
+    return {"businesses": out, "total": total, "page": page, "page_size": page_size}
+
+
+@admin_router.get("/api/v1/admin/businesses/{user_id}")
+def admin_business_detail(user_id: str, db: Session = Depends(get_db)):
+    uid = _safe_uuid(user_id)
+    if not uid:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+
+    coll = (
+        db.query(CollectionSession)
+        .filter(CollectionSession.user_id == uid)
+        .order_by(CollectionSession.created_at.desc())
+        .first()
+    )
+    docs = (
+        db.query(UploadedDocument)
+        .filter(UploadedDocument.user_id == uid)
+        .order_by(UploadedDocument.created_at.desc())
+        .all()
+    )
+    workflows = (
+        db.query(WorkflowExecution)
+        .filter(WorkflowExecution.business_id == uid)
+        .order_by(WorkflowExecution.started_at.desc().nullslast())
+        .limit(15)
+        .all()
+    )
+    traces = (
+        db.query(AgentTrace)
+        .filter(AgentTrace.business_id == uid)
+        .order_by(AgentTrace.node_entered_at.desc().nullslast())
+        .limit(20)
+        .all()
+    )
+    bi = compute_business_intelligence(user_id=str(uid), db=db)
+
+    return {
+        "profile": serialize_business(biz),
+        "collection": {
+            "collection_id": str(coll.collection_id),
+            "status": coll.status,
+            "completion_pct": coll.completion_pct,
+            "missing_fields": coll.missing_fields_json or [],
+            "workflow_id": str(coll.workflow_id) if coll.workflow_id else None,
+        }
+        if coll
+        else None,
+        "documents": [serialize_document(d) for d in docs],
+        "financial_summary": {
+            "totals": bi["totals"],
+            "provenance_breakdown": bi["provenance_breakdown"],
+            "missing_data_warnings": bi["missing_data_warnings"],
+        },
+        "recent_workflows": [
+            {
+                "workflow_id": str(w.workflow_id),
+                "workflow_type": w.workflow_type,
+                "status": w.status,
+                "current_stage": w.current_stage,
+                "started_at": _iso(w.started_at),
+                "duration_ms": w.duration_ms,
+                "error_message": w.error_message,
+            }
+            for w in workflows
+        ],
+        "recent_executions": [_serialize_trace(t) for t in traces],
     }
 
 
@@ -406,10 +646,12 @@ def admin_llm_usage(
     # Breakdowns
     by_provider: dict[str, dict[str, Any]] = {}
     by_model: dict[str, dict[str, Any]] = {}
+    by_agent: dict[str, dict[str, Any]] = {}
     for r in all_rows:
         p = r.provider or "gemini"
         m = r.model or "unknown"
-        for bucket, key in ((by_provider, p), (by_model, m)):
+        ag = r.agent_name or "unknown"
+        for bucket, key in ((by_provider, p), (by_model, m), (by_agent, ag)):
             entry = bucket.setdefault(key, {"calls": 0, "tokens": 0, "cost_usd": None})
             entry["calls"] += 1
             if r.total_tokens is not None:
@@ -431,6 +673,12 @@ def admin_llm_usage(
         "failure_rate_pct": failure_rate,
         "by_provider": by_provider,
         "by_model": by_model,
+        "by_agent": by_agent,
+        "sarvam_observability": {
+            "configured": bool(settings.SARVAM_API_KEY),
+            "instrumented": False,
+            "note": "Sarvam STT/TTS calls are not logged to llm_call_log.",
+        },
         "records": [_serialize_llm_call(r) for r in paged_rows],
         "page": page,
         "page_size": page_size,
@@ -553,6 +801,9 @@ def admin_workflows(
             "duration_ms": w.duration_ms,
             "error_message": w.error_message,
             "participating_agents": participating,
+            "completed_nodes": w.completed_nodes_json or participating,
+            "pending_clarification": w.pending_clarification_json,
+            "retry_count": w.retry_count or 0,
             "failed_stages": failed_stages,
             "revision": w.revision or 1,
         })
@@ -593,6 +844,9 @@ def admin_workflow_detail(workflow_id: str, db: Session = Depends(get_db)):
             "ended_at": _iso(w.ended_at),
             "duration_ms": w.duration_ms,
             "error_message": w.error_message,
+            "completed_nodes": w.completed_nodes_json or [],
+            "pending_clarification": w.pending_clarification_json,
+            "retry_count": w.retry_count or 0,
             "revision": w.revision,
         },
         "timeline": [_serialize_trace(t) for t in traces],
@@ -687,9 +941,12 @@ def admin_audit_logs(
 @admin_router.get("/api/v1/admin/health")
 def admin_system_health(db: Session = Depends(get_db)):
     postgres_ok = False
+    alembic_version = None
     try:
         db.execute(text("SELECT 1"))
         postgres_ok = True
+        ver_row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).first()
+        alembic_version = ver_row[0] if ver_row else None
     except Exception:
         postgres_ok = False
 
@@ -705,15 +962,23 @@ def admin_system_health(db: Session = Depends(get_db)):
         .scalar()
         or 0
     )
+    recent_failed_workflows = (
+        db.query(func.count(WorkflowExecution.workflow_id))
+        .filter(WorkflowExecution.status == "FAILED")
+        .scalar()
+        or 0
+    )
 
     return {
         "status": "ok" if postgres_ok else "degraded",
         "postgres_ok": postgres_ok,
         "database_ok": postgres_ok,
+        "alembic_version": alembic_version,
         "neo4j_ok": False,  # NetworkX-backed EvidenceGraph in PostgreSQL; no Neo4j service configured
         "gemini_configured": bool(settings.effective_gemini_api_key),
         "sarvam_configured": bool(settings.SARVAM_API_KEY),
         "recent_agent_failures": int(recent_failures),
+        "recent_failed_workflows": int(recent_failed_workflows),
         "last_successful_execution_at": _iso(last_success.node_exited_at) if last_success else None,
     }
 
@@ -735,3 +1000,191 @@ def admin_health_agents(db: Session = Depends(get_db)):
 @admin_router.get("/api/v1/admin/health/providers")
 def admin_health_providers(db: Session = Depends(get_db)):
     return admin_llm_providers(db=db)
+
+
+@admin_router.get("/api/v1/admin/conversations")
+def admin_list_conversations(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    q = db.query(ConversationSession)
+    total = q.count()
+    rows = (
+        q.order_by(ConversationSession.updated_at.desc().nullslast())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return {
+        "conversations": [
+            {
+                "conversation_id": str(s.conversation_id),
+                "user_id": str(s.user_id),
+                "status": s.status,
+                "current_intent": s.current_intent,
+                "clarification_count": s.clarification_count,
+                "active_workflow_id": str(s.active_workflow_id) if s.active_workflow_id else None,
+                "updated_at": _iso(s.updated_at),
+            }
+            for s in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@admin_router.get("/api/v1/admin/operations/graph/{user_id}")
+@admin_router.get("/api/admin/operations/graph/{user_id}")
+def admin_operations_evidence_graph(user_id: str, db: Session = Depends(get_db)):
+    uid = _safe_uuid(user_id)
+    if not uid:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+
+    view = load_graph_view(str(uid), db)
+    bi = compute_business_intelligence(user_id=str(uid), db=db)
+    return {
+        "user_id": str(uid),
+        "business_name": biz.name,
+        "read_only": True,
+        "node_count": view.node_count(),
+        "edge_count": view.edge_count(),
+        "tier_breakdown": view.tier_breakdown(),
+        "source_document_references": bi["source_document_references"],
+        "conflicting_records": bi["conflicting_records"],
+        "nodes": view.get_nodes(),
+        "edges": view.get_edges(),
+    }
+
+
+@admin_router.get("/api/v1/admin/dossiers")
+def admin_list_dossiers(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    q = db.query(Dossier)
+    total = q.count()
+    rows = (
+        q.order_by(Dossier.created_at.desc().nullslast())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    out = []
+    for r in rows:
+        meta = serialize_dossier_metadata(r)
+        biz = db.query(Business).filter(Business.user_id == r.user_id).first() if r.user_id else None
+        meta["business_name"] = biz.name if biz else None
+        meta["download_url"] = f"/api/v1/admin/dossiers/{r.dossier_id}/download" if meta["pdf_available"] else None
+        out.append(meta)
+    return {"dossiers": out, "total": total, "page": page, "page_size": page_size}
+
+
+@admin_router.get("/api/v1/admin/dossiers/{dossier_id}")
+def admin_dossier_detail(dossier_id: str, db: Session = Depends(get_db)):
+    did = _safe_uuid(dossier_id)
+    if not did:
+        raise HTTPException(status_code=400, detail="Invalid dossier_id UUID")
+    row = db.query(Dossier).filter(Dossier.dossier_id == did).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Dossier not found")
+    meta = serialize_dossier_metadata(row, include_payload=True)
+    meta["download_url"] = f"/api/v1/admin/dossiers/{row.dossier_id}/download" if meta["pdf_available"] else None
+    history = (
+        db.query(Dossier)
+        .filter(Dossier.user_id == row.user_id)
+        .order_by(Dossier.version.desc())
+        .all()
+    )
+    meta["version_history"] = [serialize_dossier_metadata(h) for h in history]
+    return meta
+
+
+@admin_router.get("/api/v1/admin/dossiers/{dossier_id}/download")
+def admin_download_dossier_pdf(dossier_id: str, db: Session = Depends(get_db)):
+    did = _safe_uuid(dossier_id)
+    if not did:
+        raise HTTPException(status_code=400, detail="Invalid dossier_id UUID")
+    row = db.query(Dossier).filter(Dossier.dossier_id == did).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Dossier not found")
+    if not row.pdf_storage_path or not Path(row.pdf_storage_path).exists():
+        raise HTTPException(status_code=404, detail="Dossier PDF not available")
+    return FileResponse(
+        path=row.pdf_storage_path,
+        media_type="application/pdf",
+        filename=f"nidhara_dossier_{row.dossier_id}_v{row.version or 1}.pdf",
+    )
+
+
+@admin_router.get("/api/v1/admin/conversations/{conversation_id}/trace")
+def admin_conversation_trace(conversation_id: str, db: Session = Depends(get_db)):
+    cid = _safe_uuid(conversation_id)
+    if not cid:
+        raise HTTPException(status_code=400, detail="Invalid conversation_id UUID")
+    sess = db.query(ConversationSession).filter(ConversationSession.conversation_id == cid).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    turns = (
+        db.query(ConversationTurn)
+        .filter(ConversationTurn.conversation_id == cid)
+        .order_by(ConversationTurn.turn_index.asc())
+        .all()
+    )
+    traces = (
+        db.query(AgentTrace)
+        .filter(AgentTrace.conversation_id == cid)
+        .order_by(AgentTrace.node_entered_at.asc().nullslast())
+        .all()
+    )
+    llm_calls = (
+        db.query(LLMCallLog)
+        .filter(LLMCallLog.conversation_id == cid)
+        .order_by(LLMCallLog.timestamp.asc().nullslast())
+        .all()
+    )
+    workflows = (
+        db.query(WorkflowExecution)
+        .filter(WorkflowExecution.conversation_id == cid)
+        .order_by(WorkflowExecution.started_at.asc().nullslast())
+        .all()
+    )
+    return {
+        "conversation": {
+            "conversation_id": str(sess.conversation_id),
+            "user_id": str(sess.user_id),
+            "status": sess.status,
+            "current_intent": sess.current_intent,
+            "clarification_count": sess.clarification_count,
+        },
+        "turns": [
+            {
+                "turn_id": str(t.turn_id),
+                "turn_index": t.turn_index,
+                "role": t.role,
+                "content": t.content,
+                "intent": t.intent,
+                "workflow_id": str(t.workflow_id) if t.workflow_id else None,
+                "created_at": _iso(t.created_at),
+            }
+            for t in turns
+        ],
+        "workflows": [
+            {
+                "workflow_id": str(w.workflow_id),
+                "turn_id": str(w.turn_id) if w.turn_id else None,
+                "workflow_type": w.workflow_type,
+                "status": w.status,
+                "duration_ms": w.duration_ms,
+            }
+            for w in workflows
+        ],
+        "agent_executions": [_serialize_trace(t) for t in traces],
+        "llm_calls": [_serialize_llm_call(c) for c in llm_calls],
+    }

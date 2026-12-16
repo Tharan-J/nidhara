@@ -8,6 +8,7 @@ import '../../../app/theme/app_motion.dart';
 import '../../../app/theme/app_radius.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../app/theme/theme_extensions.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/config/app_mode.dart';
 import '../../../core/localization/supported_language.dart';
 import '../../../l10n/app_localizations.dart';
@@ -76,7 +77,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _finishAndLaunchVoiceAssistant(AppMode mode) async {
-    final name = _nameController.text.trim();
+    final isPresetMock = mode.isMock;
+    final rawName = _nameController.text.trim();
+    final name = rawName.isNotEmpty
+        ? rawName
+        : (isPresetMock ? 'Lakshmi Devi' : '');
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter your name to continue.')),
@@ -87,7 +92,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      await ref.read(appModeProvider.notifier).setMode(mode);
+      final effectiveMode = mode;
+      await ref.read(appModeProvider.notifier).setMode(effectiveMode);
 
       final prefs = ref.read(preferencesStorageProvider);
       await prefs.setUserName(name);
@@ -102,9 +108,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
       if (!mounted) return;
 
-      if (mode.isLive) {
-        // Ensure active FastAPI Intake Session in Live Mode only
-        await ref.read(workflowSessionProvider.notifier).ensureSession();
+      if (effectiveMode.isLive) {
+        // Ensure active FastAPI business & collection session in Live Mode only
+        await ref.read(workflowSessionProvider.notifier).ensureSession(
+              ownerName: name,
+              ownerGender: _selectedGender,
+              preferredLanguage: _selectedLanguage.code,
+            );
       }
 
       if (!mounted) return;

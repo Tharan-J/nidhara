@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     # Receivables constant
     RBI_BANK_RATE: float = 0.0675  # 6.75% current RBI bank rate
 
+    # Admin Auth (must be configured via environment variables in production)
+    ADMIN_AUTH_SECRET: Optional[str] = None
+    ADMIN_LOGIN_EMAIL: Optional[str] = None
+    ADMIN_PASSWORD: Optional[str] = None
+    ADMIN_TOKEN_TTL_SECONDS: int = 43200  # 12 hours
+
     @property
     def effective_gemini_api_key(self) -> Optional[str]:
         return self.GEMINI_API_KEY or self.GEMINI_API_KEY_GENERAL

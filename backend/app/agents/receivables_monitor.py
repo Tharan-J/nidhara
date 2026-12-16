@@ -202,15 +202,15 @@ def scan_and_flag_receivables(
     return flagged_results
 
 
-@trace_node("receivables_monitor", next_node_fn=lambda s, r: "lsp")
+@trace_node("receivables_monitor", next_node_fn=lambda s, r: "END")
 def receivables_monitor_node(state: dict[str, Any]) -> dict[str, Any]:
     db = SessionLocal()
     try:
-        scan_and_flag_receivables(
+        flagged = scan_and_flag_receivables(
             user_id=state["user_id"],
             db=db,
             session_id=state.get("session_id"),
         )
-        return {}
+        return {"receivables_result": flagged}
     finally:
         db.close()

@@ -8,7 +8,12 @@ from typing import Type, TypeVar, Optional, Any
 import litellm
 from pydantic import BaseModel, ValidationError
 from app.core.config import settings
-from app.core.observability import current_execution_id_var, current_workflow_id_var
+from app.core.observability import (
+    current_conversation_id_var,
+    current_execution_id_var,
+    current_turn_id_var,
+    current_workflow_id_var,
+)
 from app.db.session import SessionLocal
 from app.db.models import LLMCallLog
 
@@ -102,6 +107,8 @@ def _log_llm_call(
             pricing_source = None
 
         sess_uuid = _safe_uuid(session_id)
+        conv_uuid = _safe_uuid(current_conversation_id_var.get())
+        turn_uuid = _safe_uuid(current_turn_id_var.get())
         exec_uuid = _safe_uuid(current_execution_id_var.get())
         wf_uuid = _safe_uuid(current_workflow_id_var.get()) or sess_uuid
 
@@ -110,6 +117,8 @@ def _log_llm_call(
             row = LLMCallLog(
                 call_id=uuid.uuid4(),
                 session_id=sess_uuid,
+                conversation_id=conv_uuid,
+                turn_id=turn_uuid,
                 execution_id=exec_uuid,
                 workflow_id=wf_uuid,
                 agent_name=agent_name,
@@ -160,7 +169,7 @@ def call_llm(
         model_name = f"gemini/{model_name}"
 
     temp = temperature if temperature is not None else settings.GEMINI_TEMPERATURE
-    max_attempts = 2
+    max_attempts = 3
     current_messages = list(messages)
 
     for attempt in range(max_attempts):
@@ -261,7 +270,8 @@ def call_llm(
                 error_category=type(exc).__name__,
             )
             logger.error("LLM call failed on attempt %d for %s: %s", attempt + 1, agent_name, exc)
-            if attempt == 0:
+            if attempt < max_attempts - 1:
+                time.sleep(0.8 * (attempt + 1))
                 continue
             return None, False
 

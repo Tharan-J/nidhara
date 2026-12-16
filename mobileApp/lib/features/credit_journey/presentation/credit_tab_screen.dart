@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 
 /// Screen 03 — Credit Tab
@@ -14,6 +17,10 @@ class CreditTabScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveCreditTab(context, ref);
+    }
     return NidharaScaffold(
       backgroundColor: AppColors.background,
       body: Stack(
@@ -448,6 +455,180 @@ class CreditTabScreen extends ConsumerWidget {
                 color: AppColors.primary,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveCreditTab(BuildContext context, WidgetRef ref) {
+    final collectionAsync = ref.watch(collectionSessionProvider);
+    final schemesAsync = ref.watch(schemesLiveProvider);
+    final lspAsync = ref.watch(lspEligibilityProvider);
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text(
+                'Credit',
+                style: AppTypography.headlineLg.copyWith(color: AppColors.textPrimary),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.push(AppRoutes.creditJourney),
+                icon: const Icon(Icons.timeline_rounded, size: 18),
+                label: const Text('Checklist'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          collectionAsync.when(
+            loading: () => const LinearProgressIndicator(),
+            error: (err, _) => LiveErrorRetryCard(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(collectionSessionProvider),
+            ),
+            data: (coll) {
+              if (coll == null) return const SizedBox.shrink();
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.borderCard),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text('Collection & Readiness', style: AppTypography.headlineSm),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Status: ${coll.status} · ${coll.completionPct}% complete',
+                      style: AppTypography.bodyMd,
+                    ),
+                    if (coll.missingFields.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Missing: ${coll.missingFields.join(', ')}',
+                          style: AppTypography.bodySm.copyWith(color: AppColors.badgeAmberText),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          // Explicit user-triggered Loan Assessment (never triggered automatically)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.borderCard),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('Loan Readiness Assessment', style: AppTypography.headlineSm),
+                const SizedBox(height: 6),
+                Text(
+                  'Run an assessment only when you are ready to evaluate credit purpose, prudence, and scheme fit.',
+                  style: AppTypography.bodySm,
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: lspAsync.isLoading
+                      ? null
+                      : () => ref.read(lspEligibilityProvider.notifier).evaluate(
+                            statedPurpose: 'working capital or business growth',
+                          ),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(
+                    lspAsync.isLoading ? 'Assessing...' : 'Check Loan Readiness',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                lspAsync.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (err, _) => LiveErrorRetryCard(
+                    message: err.toString(),
+                    onRetry: () => ref.read(lspEligibilityProvider.notifier).evaluate(
+                          statedPurpose: 'working capital or business growth',
+                        ),
+                  ),
+                  data: (assessment) {
+                    if (assessment == null) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Purpose: ${assessment.purposeClassification ?? '—'}',
+                          style: AppTypography.bodyLg.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Prudence: ${assessment.prudenceDecision ?? '—'}',
+                          style: AppTypography.bodyMd.copyWith(color: AppColors.primary),
+                        ),
+                        if (assessment.prudenceRationale != null) ...<Widget>[
+                          const SizedBox(height: 4),
+                          Text(assessment.prudenceRationale!, style: AppTypography.bodySm),
+                        ],
+                        if (assessment.specificGap != null) ...<Widget>[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Gap: ${assessment.specificGap!}',
+                            style: AppTypography.bodySm.copyWith(color: AppColors.badgeAmberText),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text('Available Government Schemes', style: AppTypography.headlineSm),
+          const SizedBox(height: 10),
+          schemesAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => LiveErrorRetryCard(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(schemesLiveProvider),
+            ),
+            data: (schemes) {
+              if (schemes.isEmpty) {
+                return Text('No schemes returned from backend.', style: AppTypography.bodySm);
+              }
+              return Column(
+                children: schemes
+                    .map(
+                      (s) => Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          title: Text(
+                            s.schemeName,
+                            style: AppTypography.bodyLg.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            '${s.schemeType ?? 'Credit Scheme'} · Max: ${formatInrOrDash(s.creditFacilityMaxInr)}',
+                            style: AppTypography.bodySm,
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push(AppRoutes.schemeDetail),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              );
+            },
           ),
         ],
       ),

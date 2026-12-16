@@ -72,6 +72,16 @@ class RemoteVoiceRepository
       );
     }
 
+    Uint8List? audioBytes;
+    final rawAudio = data['agent_reply_audio_base64'] ?? data['tts_audio_b64'];
+    if (rawAudio is String && rawAudio.trim().isNotEmpty) {
+      try {
+        audioBytes = base64Decode(rawAudio.trim());
+      } on FormatException catch (e) {
+        AppLogger.error('TTS', 'Failed to decode TTS audio: $e');
+      }
+    }
+
     if (status == 'clarification_required') {
       final clar = data['clarification'];
       String question = 'Could you please clarify this entry?';
@@ -81,6 +91,7 @@ class RemoteVoiceRepository
       return VoiceTurnResponse(
         assistantReply: question,
         transcript: transcript,
+        audioBytes: audioBytes,
         isSimulated: false,
         proposal: const VoiceActionProposal(
           type: VoiceActionType.clarifyOnly,
@@ -89,17 +100,6 @@ class RemoteVoiceRepository
           requiresConfirmation: true,
         ),
       );
-    }
-
-    // Legacy / optional TTS field if backend ever includes it
-    Uint8List? audioBytes;
-    final rawAudio = data['agent_reply_audio_base64'];
-    if (rawAudio is String && rawAudio.trim().isNotEmpty) {
-      try {
-        audioBytes = base64Decode(rawAudio.trim());
-      } on FormatException catch (e) {
-        AppLogger.error('TTS', 'Failed to decode agent_reply_audio_base64: $e');
-      }
     }
 
     final replyParts = <String>[];

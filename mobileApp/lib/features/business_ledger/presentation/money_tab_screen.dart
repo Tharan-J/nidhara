@@ -5,7 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
+import '../../../shared/widgets/status_badges.dart';
 
 /// Screen 02 — Money Tab
 /// Rebuilt to strictly reproduce `nidhara_money_tab/code.html`.
@@ -28,6 +32,10 @@ class _MoneyTabScreenState extends ConsumerState<MoneyTabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveMoneyTab(context);
+    }
     final periodInfo = _data[_selectedPeriod]!;
 
     return NidharaScaffold(
@@ -462,6 +470,225 @@ class _MoneyTabScreenState extends ConsumerState<MoneyTabScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLiveMoneyTab(BuildContext context) {
+    final activePeriod = ref.watch(biPeriodFilterProvider);
+    final biAsync = ref.watch(biSummaryProvider);
+    final lang = ref.watch(languageProvider).code;
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text(
+                'Money',
+                style: AppTypography.headlineLg.copyWith(color: AppColors.textPrimary),
+              ),
+              TextButton.icon(
+                onPressed: () => context.push(AppRoutes.moneyHistory),
+                icon: const Icon(Icons.history_rounded, size: 18),
+                label: const Text('History'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: <({String key, String label})>[
+                (key: 'all_time', label: 'All Time'),
+                (key: 'this_week', label: 'This Week'),
+                (key: 'this_month', label: 'This Month'),
+                (key: 'last_month', label: 'Last Month'),
+                (key: 'this_fy', label: 'This FY'),
+              ].map((p) {
+                final selected = activePeriod == p.key;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(p.label),
+                    selected: selected,
+                    onSelected: (_) =>
+                        ref.read(biPeriodFilterProvider.notifier).setPeriod(p.key),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          biAsync.when(
+            loading: () => const Center(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: CircularProgressIndicator(),
+              ),
+            ),
+            error: (err, _) => LiveErrorRetryCard(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(biSummaryProvider),
+            ),
+            data: (bi) {
+              if (bi == null || !bi.hasAnyData) {
+                return Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceCard,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.borderCard),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text('No transactions recorded for this period', style: AppTypography.titleMd),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Upload invoices, bank statements, or add entries via Voice Assistant.',
+                        style: AppTypography.bodySm,
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final totals = bi.totals;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Text(
+                        '${bi.supportingTransactionsCount} supporting entries',
+                        style: AppTypography.bodySm,
+                      ),
+                      EvidenceTierBadge(
+                        tier: bi.provenance.dominantTier,
+                        languageCode: lang,
+                        showTechnicalCode: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceCard,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.borderCard),
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        _liveMoneyRow('Total Revenue', formatInrOrDash(totals.revenueInr), AppColors.primary),
+                        const Divider(height: 20),
+                        _liveMoneyRow('Recorded Expenses', formatInrOrDash(totals.recordedExpensesInr), AppColors.textPrimary),
+                        const Divider(height: 20),
+                        _liveMoneyRow(
+                          totals.verifiedProfitInr != null ? 'Verified Profit' : 'Estimated Profit',
+                          formatInrOrDash(totals.verifiedProfitInr ?? totals.estimatedProfitInr),
+                          AppColors.primary,
+                        ),
+                        const Divider(height: 20),
+                        _liveMoneyRow('Net Cash Movement', formatInrOrDash(totals.netCashMovementInr), AppColors.textPrimary),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  LiveMissingWarningsBanner(warnings: bi.missingDataWarnings),
+                  if (bi.overdueCustomers.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Text('Who Owes You (Receivables)', style: AppTypography.headlineSm),
+                    const SizedBox(height: 8),
+                    ...bi.overdueCustomers.map((c) {
+                      final recId = (c['receivable_id'] ?? '').toString();
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.borderCard),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text((c['counterparty'] ?? 'Customer').toString(), style: AppTypography.titleMd),
+                                  Text(
+                                    '${formatInrOrDash((c['amount_inr'] as num?)?.toDouble())} · ${c['days_overdue'] ?? 0}d overdue',
+                                    style: AppTypography.bodySm,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            OutlinedButton(
+                              onPressed: recId.isEmpty
+                                  ? null
+                                  : () => ref.read(receivablesProvider.notifier).sendReminder(recId),
+                              child: const Text('Remind'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                  if (bi.topCostCentres.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Text('Top Expense Suppliers', style: AppTypography.headlineSm),
+                    const SizedBox(height: 8),
+                    ...bi.topCostCentres.map(
+                      (cc) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text((cc['cost_centre'] ?? 'Supplier').toString()),
+                        trailing: Text(
+                          formatInrOrDash((cc['amount_inr'] as num?)?.toDouble()),
+                          style: AppTypography.titleMd,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (bi.charts.monthlyComparison.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Text('Monthly Performance', style: AppTypography.headlineSm),
+                    const SizedBox(height: 8),
+                    ...bi.charts.monthlyComparison.map(
+                      (m) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text((m['month'] ?? '').toString()),
+                        subtitle: Text(
+                          'In: ${formatInrOrDash((m['revenue_inr'] as num?)?.toDouble())} · Out: ${formatInrOrDash((m['expense_inr'] as num?)?.toDouble())}',
+                        ),
+                        trailing: Text(
+                          formatInrOrDash((m['profit_inr'] as num?)?.toDouble()),
+                          style: AppTypography.titleMd.copyWith(color: AppColors.primary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _liveMoneyRow(String label, String value, Color color) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        Text(label, style: AppTypography.bodyMd),
+        Text(value, style: AppTypography.titleMd.copyWith(color: color, fontWeight: FontWeight.w700)),
+      ],
     );
   }
 }

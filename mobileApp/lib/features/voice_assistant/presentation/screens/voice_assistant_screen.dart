@@ -29,6 +29,7 @@ class VoiceAssistantScreen extends ConsumerStatefulWidget {
 
 class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   final TextEditingController _textController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   String? _selectedPrompt;
 
   Future<void> _pickMultiFileAttachments() async {
@@ -71,6 +72,7 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
   @override
   void dispose() {
     _textController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -264,9 +266,26 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
           next.pendingProposal != null) {
         _showConfirmationModal(next.pendingProposal!);
       }
+      if ((prev?.messages.length ?? 0) != next.messages.length) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              _scrollController.position.maxScrollExtent,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
     });
 
     final isListening = sessionState.phase == VoiceSessionPhase.listening;
+    final isUnderstanding = sessionState.phase == VoiceSessionPhase.understanding;
+    final showChatView =
+        sessionState.messages.length > 1 ||
+        isListening ||
+        isUnderstanding ||
+        sessionState.errorMessage != null;
 
     final promptChips = currentLang.code == 'ta'
         ? const <String>['தையல் கடன்', 'பில் பதிவேற்றம்', 'நிலை சரிபார்']
@@ -385,11 +404,173 @@ class _VoiceAssistantScreenState extends ConsumerState<VoiceAssistantScreen> {
                 ),
               ),
 
-              // Centerpiece: Siri-inspired Waveform & Voice-First Hero
+              // Centerpiece: Chat Conversation View (after first turn) or Voice-First Hero
               Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Column(
+                child: showChatView
+                    ? Column(
+                        children: <Widget>[
+                          if (isListening || isUnderstanding)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 6,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  borderRadius: AppRadius.pillRadius,
+                                  border: Border.all(color: colors.cardBorder),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: colors.forestGreen,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      isListening
+                                          ? 'Listening… speak naturally'
+                                          : 'Transcribing & thinking…',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            color: colors.forestGreen,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (sessionState.errorMessage != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 4,
+                              ),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFEF2F2),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFFECACA),
+                                  ),
+                                ),
+                                child: Text(
+                                  sessionState.errorMessage!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: const Color(0xFFB91C1C),
+                                      ),
+                                ),
+                              ),
+                            ),
+                          Expanded(
+                            child: ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              itemCount: sessionState.messages.length,
+                              itemBuilder: (context, index) {
+                                final msg = sessionState.messages[index];
+                                final isUser =
+                                    msg.role == VoiceSpeakerRole.user;
+                                return Align(
+                                  alignment: isUser
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          MediaQuery.of(context).size.width *
+                                              0.78,
+                                    ),
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isUser
+                                          ? colors.forestGreen
+                                          : Colors.white.withValues(alpha: 0.94),
+                                      borderRadius: BorderRadius.only(
+                                        topLeft: const Radius.circular(18),
+                                        topRight: const Radius.circular(18),
+                                        bottomLeft: Radius.circular(
+                                          isUser ? 18 : 4,
+                                        ),
+                                        bottomRight: Radius.circular(
+                                          isUser ? 4 : 18,
+                                        ),
+                                      ),
+                                      border: isUser
+                                          ? null
+                                          : Border.all(
+                                              color: colors.cardBorder,
+                                            ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          isUser ? 'You' : 'Nidhara',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: isUser
+                                                    ? Colors.white70
+                                                    : colors.forestGreen,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          msg.text,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(
+                                                color: isUser
+                                                    ? Colors.white
+                                                    : colors.primaryText,
+                                                height: 1.35,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      )
+                    : Center(
+                        child: SingleChildScrollView(
+                          child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         // Glowing Fluid Orb & 7-Bar Waveform

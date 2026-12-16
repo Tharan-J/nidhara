@@ -188,30 +188,43 @@ function WorkflowsContent() {
                     <div>
                       <div className="font-semibold text-slate-900">{selected.business_name || selected.business_id || "Workflow"}</div>
                       <div className="font-mono text-[11px] text-slate-500">{selected.global_workflow_id} · rev {selected.revision}</div>
+                      <div className="mt-1 text-[11px] text-slate-600">
+                        Type: <span className="font-medium">{selected.workflow_type}</span> · Duration:{" "}
+                        {selected.duration_ms != null ? `${selected.duration_ms} ms` : "—"} · Retries: {selected.retry_count ?? 0}
+                      </div>
                     </div>
                     <div className="space-y-1.5 border-t border-slate-100 pt-2">
-                      {["INTAKE", "EVIDENCE", "VERIFICATION", "CASE"].map((st, idx) => {
-                        const order = ["INTAKE", "EVIDENCE", "VERIFICATION", "CASE"];
-                        const curIdx = order.indexOf(selected.current_stage);
-                        const stageStatus =
-                          selected.status === "COMPLETED"
-                            ? "Completed"
-                            : idx < curIdx
-                            ? "Completed"
-                            : idx === curIdx
-                            ? selected.status
-                            : "Not Recorded";
-                        return (
-                          <div key={st} className="flex items-center justify-between rounded border border-slate-200 px-2.5 py-1.5">
-                            <span className="font-medium text-slate-700">{st}</span>
-                            <span className="text-[11px] font-medium text-slate-600">{stageStatus}</span>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Executed Nodes
+                      </div>
+                      {(selected.completed_nodes && selected.completed_nodes.length > 0
+                        ? selected.completed_nodes
+                        : selected.participating_agents || []
+                      ).length === 0 ? (
+                        <div className="text-[11px] text-slate-500">
+                          Current stage: {selected.current_stage}
+                        </div>
+                      ) : (
+                        (selected.completed_nodes && selected.completed_nodes.length > 0
+                          ? selected.completed_nodes
+                          : selected.participating_agents || []
+                        ).map((nodeName) => (
+                          <div key={nodeName} className="flex items-center justify-between rounded border border-slate-200 px-2.5 py-1.5">
+                            <span className="font-medium text-slate-700">{nodeName}</span>
+                            <span className="text-[11px] font-medium text-emerald-700">Completed</span>
                           </div>
-                        );
-                      })}
+                        ))
+                      )}
+                      {selected.pending_clarification && (
+                        <div className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
+                          Pending Clarification: {String((selected.pending_clarification as Record<string, unknown>).question || "Awaiting owner response")}
+                        </div>
+                      )}
                     </div>
                     {selected.status === "FAILED" && (
                       <div className="rounded border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-800">
                         Failed at agent: <span className="font-semibold">{selected.active_agent || selected.current_stage}</span>
+                        {selected.error_message ? ` — ${selected.error_message}` : ""}
                       </div>
                     )}
                     <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">

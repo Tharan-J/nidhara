@@ -6,13 +6,13 @@
  * server-side RBAC enforcement.
  */
 
-export type AdminRole = "TharanJ" | "SCHEME_REVIEWER" | "EVALUATOR";
+export type AdminRole = "ADMIN" | "TharanJ" | "SCHEME_REVIEWER" | "EVALUATOR";
 
 export interface AdminUser {
   email: string;
   name: string;
   role: AdminRole;
-  isPrototype: true;
+  isPrototype?: boolean;
 }
 
 export interface PrototypeSession {

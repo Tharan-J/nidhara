@@ -57,7 +57,9 @@ export default function SystemHealthPage() {
 
     const caseAvailable = caseRes.status === "ok" && Boolean(caseRes.data?.runtime_available ?? false);
     const pgOk = Boolean(sys.postgres_ok ?? sys.database_ok ?? demo);
-    const neo4jOk = Boolean(sys.neo4j_ok ?? demo);
+    const alembicVersion = (sys.alembic_version as string | undefined) || "unknown";
+    const recentAgentFailures = Number(sys.recent_agent_failures ?? 0);
+    const recentFailedWorkflows = Number(sys.recent_failed_workflows ?? 0);
     const geminiConfigured = Boolean(sys.gemini_configured ?? demo);
     const voiceConfigured = Boolean(sys.sarvam_configured ?? sys.voice_configured ?? demo);
 
@@ -66,27 +68,27 @@ export default function SystemHealthPage() {
         id: "fastapi",
         name: "FastAPI",
         status: "Healthy",
-        check_result: "Health check passed",
+        check_result: `Health check passed (Alembic: ${alembicVersion})`,
         impact: "Core Admin and mobile API gateway",
         source: "Backend readiness check",
         last_checked: nowLabel,
       },
       {
         id: "postgres",
-        name: "PostgreSQL",
+        name: "PostgreSQL & BTEG",
         status: pgOk ? "Healthy" : "Unavailable",
-        check_result: pgOk ? "Database query passed" : "Database connection failed",
-        impact: "Business profiles, workflows, evidence and audit logs",
+        check_result: pgOk ? `Connected · Failed workflows: ${recentFailedWorkflows}` : "Database connection failed",
+        impact: "Business profiles, NetworkX BTEG JSONB, workflows, evidence and audit logs",
         source: "SQLAlchemy health query",
         last_checked: nowLabel,
       },
       {
-        id: "neo4j",
-        name: "Neo4j",
-        status: neo4jOk ? "Healthy" : "Unavailable",
-        check_result: neo4jOk ? "Connectivity passed" : "Graph driver unreachable",
-        impact: "Evidence Graph Explorer and relationship queries",
-        source: "Neo4j driver connectivity",
+        id: "workflows",
+        name: "LangGraph & Agent Execution",
+        status: recentAgentFailures > 0 || recentFailedWorkflows > 0 ? "Not checked" : "Healthy",
+        check_result: `Failed agent steps: ${recentAgentFailures} · Failed workflows: ${recentFailedWorkflows}`,
+        impact: "Collection, BI, LSP, and Clarification workflows",
+        source: "WorkflowExecution & AgentTrace",
         last_checked: nowLabel,
       },
       {

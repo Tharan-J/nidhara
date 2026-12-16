@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import "./login.css";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { PROTOTYPE_DEMO_CREDENTIALS } from "@/lib/auth/mockAuth";
 import { validateReturnTo } from "@/lib/navigation";
 
 function LoginFormContent() {
@@ -17,7 +16,7 @@ function LoginFormContent() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [infoNotice, setInfoNotice] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const returnTo = validateReturnTo(searchParams.get("returnTo"), "/admin");
 
@@ -27,26 +26,18 @@ function LoginFormContent() {
     }
   }, [isLoading, isAuthenticated, router, returnTo]);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
-    setInfoNotice(null);
+    setSubmitting(true);
 
-    const result = login(email, password);
+    const result = await login(email, password);
+    setSubmitting(false);
     if (result.ok) {
       router.replace(returnTo);
     } else {
       setError(result.error);
     }
-  };
-
-  const handleUseDemoCredentials = () => {
-    setEmail(PROTOTYPE_DEMO_CREDENTIALS.email);
-    setPassword(PROTOTYPE_DEMO_CREDENTIALS.password);
-    setError(null);
-    setInfoNotice(
-      "Demo credentials populated. Review and click Sign In to continue."
-    );
   };
 
   if (isLoading || isAuthenticated) {
@@ -225,10 +216,7 @@ function LoginFormContent() {
             <button
               type="button"
               onClick={() => {
-                setError(null);
-                setInfoNotice(
-                  "Admin access is controlled. Contact your Tharan J to provision an account."
-                );
+                setError("Admin access is controlled. Configure ADMIN_LOGIN_EMAIL and ADMIN_PASSWORD on the backend.");
               }}
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-gray-600 hover:text-nidhara-forest transition-colors"
             >
@@ -261,15 +249,6 @@ function LoginFormContent() {
                 className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700"
               >
                 {error}
-              </div>
-            )}
-
-            {infoNotice && !error && (
-              <div
-                role="status"
-                className="mb-4 rounded-2xl border border-nidhara-mint bg-nidhara-mint/50 px-4 py-2.5 text-xs font-medium text-nidhara-forest"
-              >
-                {infoNotice}
               </div>
             )}
 
@@ -357,26 +336,18 @@ function LoginFormContent() {
                 </button>
               </div>
 
-              {/* Forgot password link */}
+              {/* Forgot password notice */}
               <div className="pl-2 pt-0.5 pb-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null);
-                    setInfoNotice(
-                      "Prototype mode: use the Demo Credentials button below to populate admin credentials."
-                    );
-                  }}
-                  className="text-xs font-semibold text-nidhara-forest hover:text-nidhara-leaf transition-colors"
-                >
-                  Forgot password?
-                </button>
+                <span className="text-xs text-gray-500">
+                  Authenticate using your backend-configured Admin credentials.
+                </span>
               </div>
 
               {/* Full-width rounded pill Sign In CTA button */}
               <button
-                className="nidhara-cta-gradient w-full rounded-full py-3.5 px-6 text-sm font-semibold text-white shadow-md shadow-nidhara-forest/20 flex items-center justify-center gap-2 transition-all active:scale-[0.99]"
+                className="nidhara-cta-gradient w-full rounded-full py-3.5 px-6 text-sm font-semibold text-white shadow-md shadow-nidhara-forest/20 flex items-center justify-center gap-2 transition-all active:scale-[0.99] disabled:opacity-60"
                 type="submit"
+                disabled={submitting}
               >
                 <svg
                   className="w-4 h-4"
@@ -391,16 +362,7 @@ function LoginFormContent() {
                     strokeLinejoin="round"
                   />
                 </svg>
-                <span>Sign In</span>
-              </button>
-
-              {/* Prototype Demo Credentials Button */}
-              <button
-                type="button"
-                onClick={handleUseDemoCredentials}
-                className="w-full rounded-full border border-nidhara-mint bg-nidhara-mint/40 hover:bg-nidhara-mint/80 py-2.5 px-5 text-xs font-semibold text-nidhara-forest transition-colors"
-              >
-                Use Demo Credentials
+                <span>{submitting ? "Signing In..." : "Sign In"}</span>
               </button>
             </form>
           </div>

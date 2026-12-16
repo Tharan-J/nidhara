@@ -3,7 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/models/evidence_models.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
+import '../../../shared/widgets/status_badges.dart';
 
 /// Screen 06 — Transaction History (Money In / Out)
 /// Uncarded layout placing transactions directly on plain background with clean dividers and generous vertical spacing.
@@ -58,6 +63,10 @@ class _MoneyHistoryScreenState extends ConsumerState<MoneyHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveHistory(context);
+    }
     final summary = _summaryMap[_selectedType]![_selectedPeriod]!;
     final isCredit = _selectedType == 'credit';
 
@@ -528,6 +537,120 @@ class _MoneyHistoryScreenState extends ConsumerState<MoneyHistoryScreen> {
               color: isCredit
                   ? AppColors.badgeMintText
                   : AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveHistory(BuildContext context) {
+    final docsAsync = ref.watch(uploadedDocumentsProvider);
+    final lang = ref.watch(languageProvider).code;
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: <Widget>[
+          Container(
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
+                ),
+                Text('Transaction & Document History', style: AppTypography.headlineSm),
+              ],
+            ),
+          ),
+          Expanded(
+            child: docsAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Padding(
+                padding: const EdgeInsets.all(20),
+                child: LiveErrorRetryCard(
+                  message: err.toString(),
+                  onRetry: () => ref.invalidate(uploadedDocumentsProvider),
+                ),
+              ),
+              data: (docs) {
+                if (docs.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No persisted documents or transactions yet.',
+                        style: AppTypography.bodyMd,
+                      ),
+                    ),
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: docs.length,
+                  separatorBuilder: (_, __) => const Divider(height: 24),
+                  itemBuilder: (context, idx) {
+                    final doc = docs[idx];
+                    final cat = doc.classification?.category ?? '';
+                    final tier = cat == 'bank_statement'
+                        ? EvidenceTier.t1
+                        : doc.processingStatus == 'failed'
+                        ? EvidenceTier.t4
+                        : EvidenceTier.t3;
+                    final txns = (doc.extractedData?['transactions'] is List)
+                        ? (doc.extractedData!['transactions'] as List)
+                              .whereType<Map<String, dynamic>>()
+                              .toList()
+                        : const <Map<String, dynamic>>[];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(doc.originalFilename, style: AppTypography.titleMd),
+                            ),
+                            EvidenceTierBadge(
+                              tier: tier,
+                              languageCode: lang,
+                              showTechnicalCode: true,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${doc.classification?.displayLabel ?? 'Unclassified'} · Status: ${doc.processingStatus}',
+                          style: AppTypography.bodySm,
+                        ),
+                        if (txns.isNotEmpty)
+                          ...txns.map(
+                            (t) => Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Text(
+                                      '${t['description'] ?? t['category'] ?? 'Entry'} (${t['normalized_date'] ?? t['date'] ?? '—'})',
+                                      style: AppTypography.bodySm,
+                                    ),
+                                  ),
+                                  Text(
+                                    formatInrOrDash((t['normalized_amount'] as num?)?.toDouble()),
+                                    style: AppTypography.titleMd,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
             ),
           ),
         ],

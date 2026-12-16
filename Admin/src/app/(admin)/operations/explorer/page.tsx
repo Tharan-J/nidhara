@@ -207,27 +207,45 @@ export default function ExecutionExplorerPage() {
                     {inspectorTab === "Overview" && (
                       <div className="space-y-2">
                         <div><span className="text-slate-500">Status:</span> <span className="font-semibold">{selected.status}</span></div>
-                        <div><span className="text-slate-500">Duration:</span> Not recorded</div>
+                        <div><span className="text-slate-500">Duration:</span> {selected.duration_ms != null ? `${selected.duration_ms} ms` : "Not recorded"}</div>
+                        <div><span className="text-slate-500">Workflow ID:</span> <span className="font-mono">{selected.workflow_id || "—"}</span></div>
+                        <div><span className="text-slate-500">Started:</span> {selected.started_at || "—"}</div>
+                        <div><span className="text-slate-500">Ended:</span> {selected.ended_at || "—"}</div>
+                        {selected.error_message && (
+                          <div className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-700">
+                            Error: {selected.error_message}
+                          </div>
+                        )}
                         <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
-                          <Link href="/business/evidence" className="font-medium text-emerald-800 underline">Open evidence run →</Link>
-                          <Link href={`/operations/verification?business_id=${encodeURIComponent(selected.business_id)}`} className="font-medium text-emerald-800 underline">
-                            Verification Console →
-                          </Link>
                           <Link href="/operations/workflows" className="font-medium text-emerald-800 underline">Open workflow →</Link>
+                          <Link href="/operations/conversations" className="font-medium text-emerald-800 underline">Conversation traces →</Link>
                         </div>
                       </div>
                     )}
 
                     {inspectorTab === "Inputs & Outputs" && (
-                      <p className="text-slate-500">
-                        Sanitized input/output payloads are not yet exposed by /api/v1/admin/agents/executions.
-                      </p>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="font-medium text-slate-700">Input Summary</div>
+                          <div className="rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700">
+                            {selected.input_summary || "—"}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="font-medium text-slate-700">Output Summary</div>
+                          <div className="rounded bg-slate-50 p-2 font-mono text-[11px] text-slate-700">
+                            {selected.output_summary || "—"}
+                          </div>
+                        </div>
+                      </div>
                     )}
 
                     {inspectorTab === "Events" && (
-                      <p className="text-slate-500">
-                        Granular tool/event traces are not yet exposed by /api/v1/admin/agents/executions.
-                      </p>
+                      <div className="space-y-2">
+                        <div><span className="text-slate-500">Decision Taken:</span> {selected.decision_taken || "—"}</div>
+                        <div><span className="text-slate-500">Next Node:</span> {selected.next_node || "—"}</div>
+                        <div><span className="text-slate-500">Task Type:</span> {selected.task_type || "—"}</div>
+                      </div>
                     )}
                   </div>
                 )}

@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/models/live_models.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 
 /// Screen 05 — Business Profile (Profile Page)
@@ -199,6 +203,10 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveProfile(context);
+    }
     return NidharaScaffold(
       backgroundColor: AppColors.background,
       body: ListView(
@@ -815,6 +823,219 @@ class _BusinessProfileScreenState extends ConsumerState<BusinessProfileScreen> {
       child: Text(
         label,
         style: AppTypography.labelMd.copyWith(color: AppColors.primary),
+      ),
+    );
+  }
+
+  void _showLiveEditDialog(BusinessProfileModel profile) {
+    final nameCtrl = TextEditingController(text: profile.name ?? '');
+    final ownerCtrl = TextEditingController(text: profile.ownerName ?? '');
+    final sectorCtrl = TextEditingController(text: profile.sector ?? '');
+    final addressCtrl = TextEditingController(text: profile.address ?? '');
+    final panCtrl = TextEditingController(text: profile.panNumber ?? '');
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('Edit Business Profile', style: AppTypography.headlineSm),
+                const SizedBox(height: 12),
+                TextField(controller: ownerCtrl, decoration: const InputDecoration(labelText: 'Owner Name')),
+                const SizedBox(height: 10),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Business Name')),
+                const SizedBox(height: 10),
+                TextField(controller: sectorCtrl, decoration: const InputDecoration(labelText: 'Sector')),
+                const SizedBox(height: 10),
+                TextField(controller: addressCtrl, decoration: const InputDecoration(labelText: 'Address')),
+                const SizedBox(height: 10),
+                TextField(controller: panCtrl, decoration: const InputDecoration(labelText: 'PAN Number')),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      final updates = <String, dynamic>{
+                        if (ownerCtrl.text.trim().isNotEmpty) 'owner_name': ownerCtrl.text.trim(),
+                        if (nameCtrl.text.trim().isNotEmpty) 'name': nameCtrl.text.trim(),
+                        if (sectorCtrl.text.trim().isNotEmpty) 'sector': sectorCtrl.text.trim(),
+                        if (addressCtrl.text.trim().isNotEmpty) 'address': addressCtrl.text.trim(),
+                        if (panCtrl.text.trim().isNotEmpty) 'pan_number': panCtrl.text.trim(),
+                      };
+                      await ref.read(businessProfileLiveProvider.notifier).updateProfile(updates);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    child: const Text('Save to Backend'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLiveProfile(BuildContext context) {
+    final profileAsync = ref.watch(businessProfileLiveProvider);
+    final collAsync = ref.watch(collectionSessionProvider);
+    final docsAsync = ref.watch(uploadedDocumentsProvider);
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 120),
+        children: <Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text('Business Profile', style: AppTypography.headlineLg),
+              IconButton(
+                onPressed: () => context.push(AppRoutes.settings),
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          profileAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => LiveErrorRetryCard(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(businessProfileLiveProvider),
+            ),
+            data: (profile) {
+              if (profile == null) {
+                return Text('No profile found.', style: AppTypography.bodyMd);
+              }
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.borderCard),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            profile.name ?? 'Unnamed Business',
+                            style: AppTypography.headlineSm,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _showLiveEditDialog(profile),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Edit'),
+                        ),
+                      ],
+                    ),
+                    Text('Owner: ${profile.ownerName ?? '—'}', style: AppTypography.bodyMd),
+                    Text('Sector: ${profile.sector ?? '—'}', style: AppTypography.bodySm),
+                    Text('Address: ${profile.address ?? '—'}', style: AppTypography.bodySm),
+                    Text('PAN: ${profile.panNumber ?? '—'}', style: AppTypography.bodySm),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          collAsync.when(
+            loading: () => const LinearProgressIndicator(),
+            error: (err, _) => LiveErrorRetryCard(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(collectionSessionProvider),
+            ),
+            data: (coll) {
+              if (coll == null) return const SizedBox.shrink();
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.borderCard),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Collection Status: ${coll.status} (${coll.completionPct}%)',
+                      style: AppTypography.titleMd,
+                    ),
+                    if (coll.missingFields.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Missing: ${coll.missingFields.join(', ')}',
+                          style: AppTypography.bodySm.copyWith(color: AppColors.badgeAmberText),
+                        ),
+                      ),
+                    if (coll.canComplete) ...<Widget>[
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: () =>
+                            ref.read(collectionSessionProvider.notifier).completeCollection(),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('Complete & Process'),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          Text('Document Vault', style: AppTypography.headlineSm),
+          const SizedBox(height: 10),
+          docsAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => LiveErrorRetryCard(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(uploadedDocumentsProvider),
+            ),
+            data: (docs) {
+              if (docs.isEmpty) {
+                return Text('No documents uploaded yet.', style: AppTypography.bodySm);
+              }
+              return Column(
+                children: docs
+                    .map(
+                      (d) => Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          leading: const Icon(Icons.description_outlined),
+                          title: Text(d.originalFilename, style: AppTypography.titleMd),
+                          subtitle: Text(
+                            '${d.classification?.displayLabel ?? 'Unclassified'} · ${d.processingStatus}'
+                            '${d.errorMessage != null ? ' · ${d.errorMessage}' : ''}',
+                            style: AppTypography.bodySm,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              );
+            },
+          ),
+        ],
       ),
     );
   }

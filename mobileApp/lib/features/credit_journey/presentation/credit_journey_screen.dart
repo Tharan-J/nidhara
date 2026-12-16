@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 
 /// Screen 07 — Credit Readiness Journey
@@ -14,6 +17,10 @@ class CreditJourneyScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveJourney(context, ref);
+    }
     return NidharaScaffold(
       backgroundColor: AppColors.background,
       body: Column(
@@ -425,6 +432,115 @@ class CreditJourneyScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveJourney(BuildContext context, WidgetRef ref) {
+    final collAsync = ref.watch(collectionSessionProvider);
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: <Widget>[
+          Container(
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go(AppRoutes.home);
+                    }
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
+                ),
+                Text(
+                  'Collection Checklist & Readiness',
+                  style: AppTypography.headlineSm.copyWith(color: AppColors.primary),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: collAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Padding(
+                padding: const EdgeInsets.all(20),
+                child: LiveErrorRetryCard(
+                  message: err.toString(),
+                  onRetry: () => ref.invalidate(collectionSessionProvider),
+                ),
+              ),
+              data: (coll) {
+                if (coll == null) {
+                  return Center(
+                    child: Text('No active collection session.', style: AppTypography.bodyMd),
+                  );
+                }
+                return ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: <Widget>[
+                    Text(
+                      '${coll.completionPct}% Complete',
+                      style: AppTypography.headlineLg.copyWith(color: AppColors.primary),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Status: ${coll.status}', style: AppTypography.bodyMd),
+                    const SizedBox(height: 16),
+                    if (coll.missingFields.isNotEmpty) ...<Widget>[
+                      Text('Missing Required Items', style: AppTypography.titleMd),
+                      const SizedBox(height: 6),
+                      ...coll.missingFields.map(
+                        (f) => ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.radio_button_unchecked, color: AppColors.badgeAmberText),
+                          title: Text(f),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text(
+                      'Uploaded Documents (${coll.documents.length})',
+                      style: AppTypography.titleMd,
+                    ),
+                    const SizedBox(height: 8),
+                    ...coll.documents.map(
+                      (d) => ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.description_outlined),
+                        title: Text(d.originalFilename),
+                        subtitle: Text(
+                          '${d.classification?.displayLabel ?? 'Unclassified'} · ${d.processingStatus}',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    if (coll.canComplete)
+                      ElevatedButton.icon(
+                        onPressed: () async {
+                          await ref
+                              .read(collectionSessionProvider.notifier)
+                              .completeCollection();
+                        },
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: const Text('Complete & Process Collection'),
+                      )
+                    else if (coll.isAwaitingClarification)
+                      ElevatedButton.icon(
+                        onPressed: () => context.go(AppRoutes.voiceAssistant),
+                        icon: const Icon(Icons.question_answer_outlined),
+                        label: const Text('Answer Clarification in Voice Assistant'),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ],

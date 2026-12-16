@@ -4,21 +4,15 @@ import 'package:flutter/material.dart';
 enum EvidenceTier {
   t1(
     code: 'T1',
-    simpleLabel: 'Verified Bank / Official Record',
+    simpleLabel: 'Source-Attested (Bank / Official)',
     technicalLabel: 'T1 — Source-attested',
     simpleLabelTamil: 'வங்கி / அதிகாரப்பூர்வ ஆதாரம்',
   ),
-  t2(
-    code: 'T2',
-    simpleLabel: 'Confirmed by Multiple Records',
-    technicalLabel: 'T2 — Independently confirmed',
-    simpleLabelTamil: 'பல பதிவுகளால் உறுதிசெய்யப்பட்டது',
-  ),
   t3(
     code: 'T3',
-    simpleLabel: 'Matched Informal Record',
-    technicalLabel: 'T3 — Corroborated informal records',
-    simpleLabelTamil: 'பொருந்திய உள்ளூர் பதிவு',
+    simpleLabel: 'Owner-Provided Documentary',
+    technicalLabel: 'T3 — Owner-provided documentary',
+    simpleLabelTamil: 'உரிமையாளர் வழங்கிய ஆவணம்',
   ),
   t4(
     code: 'T4',
@@ -41,6 +35,13 @@ enum EvidenceTier {
 
   String labelForLanguage(String langCode) {
     return langCode == 'ta' ? simpleLabelTamil : simpleLabel;
+  }
+
+  static EvidenceTier fromBackend(String? raw) {
+    final s = (raw ?? '').trim().toUpperCase();
+    if (s.startsWith('T1')) return EvidenceTier.t1;
+    if (s.startsWith('T3')) return EvidenceTier.t3;
+    return EvidenceTier.t4;
   }
 }
 

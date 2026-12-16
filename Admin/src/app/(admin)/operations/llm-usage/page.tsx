@@ -73,6 +73,11 @@ export default function LlmUsagePage() {
     });
   }, [records]);
 
+  const totalTokensDisplay = (aggregates?.total_tokens as number | undefined) ?? normalized.reduce((s, r) => s + r.total, 0);
+  const failedCalls = (aggregates?.failed_calls as number | undefined) ?? 0;
+  const failureRate = (aggregates?.failure_rate_pct as number | undefined) ?? 0;
+  const avgLatencyMs = aggregates?.avg_latency_ms as number | null | undefined;
+  const sarvamObs = aggregates?.sarvam_observability as { configured?: boolean; instrumented?: boolean; note?: string } | undefined;
   const agents = useMemo(() => Array.from(new Set(normalized.map((r) => r.agent))), [normalized]);
   const models = useMemo(() => Array.from(new Set(normalized.map((r) => r.model))), [normalized]);
 
@@ -207,8 +212,13 @@ export default function LlmUsagePage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-6">
-            <h3 className="mb-3 text-sm font-semibold text-slate-800">Usage by agent</h3>
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-6">
+            <h3 className="mb-1 text-sm font-semibold text-slate-800">Usage by agent</h3>
+            <p className="mb-3 text-[11px] text-slate-500">
+              Total tokens: {totalTokensDisplay.toLocaleString("en-IN")} · Avg latency:{" "}
+              {avgLatencyMs != null ? `${avgLatencyMs} ms` : "—"} · Failed calls: {failedCalls} ({failureRate}%)
+              {sarvamObs ? ` · Sarvam STT/TTS: ${sarvamObs.instrumented ? "Logged" : "Not instrumented"}` : ""}
+            </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">

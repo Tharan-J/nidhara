@@ -4,13 +4,16 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from langgraph.types import Command
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.agents.graph import build_orchestrator_graph
+from app.agents.intake import handle_conversational_turn
 from app.agents.lsp import run_lsp_sequence
+from app.agents.orchestrator import run_langgraph_workflow
 from app.agents.receivables_monitor import scan_and_flag_receivables
 from app.core.config import settings
 from app.core.llm import call_llm
@@ -20,12 +23,31 @@ from app.db.models import (
     AgentTrace,
     Business,
     Clarification,
+    CollectionSession,
+    ConversationSession,
+    ConversationTurn,
+    Dossier,
     LLMCallLog,
     Receivable,
     Scheme,
 )
 from app.db.session import get_db
-from app.services.dossier import assemble_dossier
+from app.services.business_intelligence import (
+    InvalidBIQueryError,
+    compute_business_intelligence,
+)
+from app.services.collection import (
+    CorruptedOrEmptyFileError,
+    UnsupportedFileFormatError,
+    complete_collection_and_process,
+    get_or_create_collection_session,
+    process_uploaded_document,
+    recompute_checklist,
+    serialize_business,
+    serialize_collection,
+    serialize_document,
+)
+from app.services.dossier import assemble_dossier, serialize_dossier_metadata
 from app.services.graph_store import load_graph_view
 
 router = APIRouter()
@@ -36,12 +58,34 @@ router = APIRouter()
 class BusinessCreate(BaseModel):
     user_id: Optional[str] = None
     name: str
+    owner_name: Optional[str] = None
+    owner_gender: Optional[str] = None
+    preferred_language: Optional[str] = "en"
+    phone: Optional[str] = None
     address: Optional[str] = None
     category: Optional[str] = "General"
     constitution: Optional[str] = "Proprietorship"
     date_of_establishment: Optional[date] = None
     pan_number: Optional[str] = None
+    udyam_number: Optional[str] = None
+    annual_turnover_inr: Optional[float] = None
     sector: str
+
+
+class BusinessUpdate(BaseModel):
+    name: Optional[str] = None
+    owner_name: Optional[str] = None
+    owner_gender: Optional[str] = None
+    preferred_language: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    category: Optional[str] = None
+    constitution: Optional[str] = None
+    date_of_establishment: Optional[date] = None
+    pan_number: Optional[str] = None
+    udyam_number: Optional[str] = None
+    annual_turnover_inr: Optional[float] = None
+    sector: Optional[str] = None
 
 
 class TextIngestRequest(BaseModel):
@@ -64,6 +108,15 @@ class LSPQueryRequest(BaseModel):
     stated_purpose: str
     requested_amount: Optional[float] = None
     session_id: Optional[str] = None
+
+
+class ConversationMessageRequest(BaseModel):
+    user_id: str
+    text: str
+    conversation_id: Optional[str] = None
+    language_code: str = "en"
+    idempotency_key: Optional[str] = None
+    want_tts: bool = False
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -118,6 +171,7 @@ def _invoke_pipeline(
         return {
             "session_id": sid,
             "status": "clarification_required",
+            "transcript": raw_input.get("transcript"),
             "clarification": payload,
             "last_created_node_id": result.get("last_created_node_id"),
         }
@@ -130,6 +184,7 @@ def _invoke_pipeline(
     return {
         "session_id": sid,
         "status": "completed",
+        "transcript": raw_input.get("transcript"),
         "last_created_node_id": result.get("last_created_node_id"),
         "purpose_classification": result.get("purpose_classification"),
         "prudence_decision": result.get("prudence_decision"),
@@ -141,7 +196,10 @@ def _invoke_pipeline(
 
 @router.post("/business")
 def create_business(payload: BusinessCreate, db: Session = Depends(get_db)):
-    uid = uuid.UUID(payload.user_id) if payload.user_id else uuid.uuid4()
+    try:
+        uid = uuid.UUID(payload.user_id) if payload.user_id else uuid.uuid4()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
     existing = db.query(Business).filter(Business.user_id == uid).first()
     if existing:
         raise HTTPException(status_code=409, detail="Business already exists for user_id")
@@ -149,23 +207,213 @@ def create_business(payload: BusinessCreate, db: Session = Depends(get_db)):
     biz = Business(
         user_id=uid,
         name=payload.name,
+        owner_name=payload.owner_name,
+        owner_gender=payload.owner_gender,
+        preferred_language=payload.preferred_language or "en",
+        phone=payload.phone,
         address=payload.address,
         category=payload.category,
         constitution=payload.constitution,
         date_of_establishment=payload.date_of_establishment,
         pan_number=payload.pan_number,
+        udyam_number=payload.udyam_number,
+        annual_turnover_inr=payload.annual_turnover_inr,
         sector=payload.sector,
     )
     db.add(biz)
     db.commit()
     db.refresh(biz)
+    get_or_create_collection_session(db, str(biz.user_id))
+    return serialize_business(biz)
+
+
+@router.get("/business/{user_id}")
+def get_business(user_id: str, db: Session = Depends(get_db)):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+    return serialize_business(biz)
+
+
+@router.patch("/business/{user_id}")
+def update_business(user_id: str, payload: BusinessUpdate, db: Session = Depends(get_db)):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+
+    updates = payload.model_dump(exclude_unset=True)
+    for field, val in updates.items():
+        setattr(biz, field, val)
+    biz.updated_at = datetime.now(timezone.utc)
+    db.add(biz)
+    db.commit()
+    db.refresh(biz)
+
+    collection = recompute_checklist(db, get_or_create_collection_session(db, user_id))
     return {
-        "user_id": str(biz.user_id),
-        "name": biz.name,
-        "sector": biz.sector,
-        "category": biz.category,
-        "constitution": biz.constitution,
-        "pan_number": biz.pan_number,
+        **serialize_business(biz),
+        "collection": serialize_collection(db, collection),
+    }
+
+
+@router.get("/checklist/{user_id}")
+@router.get("/collection/{user_id}")
+def get_collection_checklist(user_id: str, db: Session = Depends(get_db)):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+    collection = recompute_checklist(db, get_or_create_collection_session(db, user_id))
+    return serialize_collection(db, collection)
+
+
+@router.patch("/checklist/{user_id}")
+def update_collection_checklist(
+    user_id: str, payload: BusinessUpdate, db: Session = Depends(get_db)
+):
+    return update_business(user_id=user_id, payload=payload, db=db)
+
+
+@router.post("/documents/upload")
+async def upload_document(
+    user_id: str = Form(...),
+    file: UploadFile = File(...),
+    caption: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    try:
+        uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+
+    file_bytes = await file.read()
+    try:
+        return process_uploaded_document(
+            db,
+            user_id=user_id,
+            file_bytes=file_bytes,
+            filename=file.filename or "upload",
+            content_type=file.content_type,
+            caption=caption,
+        )
+    except CorruptedOrEmptyFileError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except UnsupportedFileFormatError as exc:
+        raise HTTPException(status_code=415, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/documents/{user_id}")
+def list_documents(user_id: str, db: Session = Depends(get_db)):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    from app.db.models import UploadedDocument
+
+    docs = (
+        db.query(UploadedDocument)
+        .filter(UploadedDocument.user_id == uid)
+        .order_by(UploadedDocument.created_at.desc())
+        .all()
+    )
+    return {"user_id": user_id, "documents": [serialize_document(d) for d in docs]}
+
+
+@router.post("/collection/{user_id}/complete")
+@router.post("/collection/{user_id}/process")
+def complete_collection(user_id: str, db: Session = Depends(get_db)):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+    return complete_collection_and_process(db, user_id=user_id)
+
+
+@router.post("/conversations/message")
+def post_conversation_message(payload: ConversationMessageRequest, db: Session = Depends(get_db)):
+    return handle_conversational_turn(
+        db,
+        user_id=payload.user_id,
+        user_text=payload.text,
+        conversation_id=payload.conversation_id,
+        language_code=payload.language_code,
+        source_type="manual_text",
+        idempotency_key=payload.idempotency_key,
+        want_tts=payload.want_tts,
+    )
+
+
+@router.post("/conversations/{conversation_id}/message")
+def post_conversation_message_by_id(
+    conversation_id: str,
+    payload: ConversationMessageRequest,
+    db: Session = Depends(get_db),
+):
+    return handle_conversational_turn(
+        db,
+        user_id=payload.user_id,
+        user_text=payload.text,
+        conversation_id=conversation_id,
+        language_code=payload.language_code,
+        source_type="manual_text",
+        idempotency_key=payload.idempotency_key,
+        want_tts=payload.want_tts,
+    )
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
+    try:
+        cid = uuid.UUID(conversation_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid conversation_id UUID")
+    sess = db.query(ConversationSession).filter(ConversationSession.conversation_id == cid).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    turns = (
+        db.query(ConversationTurn)
+        .filter(ConversationTurn.conversation_id == cid)
+        .order_by(ConversationTurn.turn_index.asc())
+        .all()
+    )
+    return {
+        "conversation_id": str(sess.conversation_id),
+        "user_id": str(sess.user_id),
+        "status": sess.status,
+        "current_intent": sess.current_intent,
+        "collected_context": sess.collected_context_json,
+        "missing_fields": sess.missing_fields_json,
+        "pending_questions": sess.pending_questions_json,
+        "clarification_count": sess.clarification_count,
+        "turns": [
+            {
+                "turn_id": str(t.turn_id),
+                "turn_index": t.turn_index,
+                "role": t.role,
+                "content": t.content,
+                "language_code": t.language_code,
+                "intent": t.intent,
+                "workflow_id": str(t.workflow_id) if t.workflow_id else None,
+                "created_at": t.created_at.isoformat() if t.created_at else None,
+            }
+            for t in turns
+        ],
     }
 
 
@@ -189,13 +437,19 @@ async def ingest_voice(
             "confidence": stt["confidence"],
         }
 
-    raw_input = {
-        "source_type": "voice_note",
-        "transcript": stt["transcript"],
-        "text": stt["transcript"],
-        "language_code": stt["language_code"],
-    }
-    return _invoke_pipeline(user_id=user_id, raw_input=raw_input, session_id=session_id)
+    res = handle_conversational_turn(
+        db,
+        user_id=user_id,
+        user_text=stt["transcript"],
+        conversation_id=session_id,
+        language_code=stt["language_code"] or language_code,
+        source_type="voice_note",
+        want_tts=True,
+    )
+    res["agent_reply_text"] = res.get("assistant_reply")
+    res["agent_reply_audio_base64"] = res.get("tts_audio_b64")
+    res["session_id"] = res.get("conversation_id")
+    return res
 
 
 @router.post("/ingest/photo")
@@ -205,17 +459,36 @@ async def ingest_photo(
     source_type: str = Form("invoice_photo"),
     caption: Optional[str] = Form(None),
     session_id: Optional[str] = Form(None),
+    defer_processing: bool = Form(True),
+    db: Session = Depends(get_db),
 ):
-    img_bytes = await file.read()
+    file_bytes = await file.read()
+    if defer_processing:
+        try:
+            return process_uploaded_document(
+                db,
+                user_id=user_id,
+                file_bytes=file_bytes,
+                filename=file.filename or "upload.jpg",
+                content_type=file.content_type,
+                caption=caption,
+            )
+        except CorruptedOrEmptyFileError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except UnsupportedFileFormatError as exc:
+            raise HTTPException(status_code=415, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     ext = Path(file.filename or "upload.jpg").suffix or ".jpg"
     rel_dir = Path(settings.MEDIA_DIR) / user_id / "uploads"
     rel_dir.mkdir(parents=True, exist_ok=True)
     fname = f"{uuid.uuid4()}{ext}"
     file_path = rel_dir / fname
-    file_path.write_bytes(img_bytes)
+    file_path.write_bytes(file_bytes)
 
     media_url = f"/media/{user_id}/uploads/{fname}"
-    img_b64 = base64.b64encode(img_bytes).decode("ascii")
+    img_b64 = base64.b64encode(file_bytes).decode("ascii")
 
     raw_input = {
         "source_type": source_type,
@@ -228,16 +501,17 @@ async def ingest_photo(
 
 
 @router.post("/ingest/text")
-def ingest_text(payload: TextIngestRequest):
-    raw_input = {
-        "source_type": payload.source_type,
-        "text": payload.text,
-        "stated_purpose": payload.stated_purpose,
-        "requested_amount": payload.requested_amount,
-    }
-    return _invoke_pipeline(
-        user_id=payload.user_id, raw_input=raw_input, session_id=payload.session_id
+def ingest_text(payload: TextIngestRequest, db: Session = Depends(get_db)):
+    res = handle_conversational_turn(
+        db,
+        user_id=payload.user_id,
+        user_text=payload.text,
+        conversation_id=payload.session_id,
+        source_type=payload.source_type,
     )
+    res["agent_reply_text"] = res.get("assistant_reply")
+    res["session_id"] = res.get("conversation_id")
+    return res
 
 
 @router.get("/clarifications/pending/{user_id}")
@@ -274,9 +548,6 @@ def answer_clarification(
         raise HTTPException(status_code=404, detail="Clarification exchange not found")
 
     sid = str(row.session_id)
-    graph = build_orchestrator_graph(with_checkpointer=True)
-    config = {"configurable": {"thread_id": sid}}
-
     resume_payload = {
         "exchange_id": exchange_id,
         "related_node_id": row.related_node_id,
@@ -284,35 +555,200 @@ def answer_clarification(
         "corrected_amount": payload.corrected_amount,
         "supporting_photo_provided": payload.supporting_photo_provided,
     }
-    record_workflow_start(
+    wf_out = run_langgraph_workflow(
         workflow_id=sid,
-        business_id=str(row.user_id) if row.user_id else None,
-        workflow_type="msme_credit_readiness",
-        current_stage="readiness_coach",
+        workflow_type="clarification_resume",
+        user_id=str(row.user_id) if row.user_id else "",
+        resume_payload=resume_payload,
     )
-    try:
-        result = graph.invoke(Command(resume=resume_payload), config=config)
-    except Exception as exc:
-        record_workflow_end(
-            workflow_id=sid,
-            status="FAILED",
-            error_message=f"{type(exc).__name__}: {exc}",
-        )
-        raise
-    record_workflow_end(
-        workflow_id=sid,
-        status="COMPLETED",
-        current_stage="lsp",
-        active_agent=None,
-    )
+    res = wf_out.get("result") or {}
+
+    # Sync CollectionSession status if this workflow belongs to a collection
+    coll = db.query(CollectionSession).filter(CollectionSession.workflow_id == uuid.UUID(sid)).first()
+    if coll:
+        if wf_out["status"] == "clarification_required":
+            coll.status = "awaiting_clarification"
+        else:
+            coll.status = "completed"
+            coll.completed_at = datetime.now(timezone.utc)
+        db.add(coll)
+        db.commit()
 
     db.refresh(row)
+    if wf_out["status"] == "clarification_required":
+        return {
+            "exchange_id": exchange_id,
+            "session_id": sid,
+            "resolution": row.resolution,
+            "status": "clarification_required",
+            "clarification": wf_out.get("clarification"),
+        }
     return {
         "exchange_id": exchange_id,
         "session_id": sid,
         "resolution": row.resolution,
         "status": "resumed_and_completed",
-        "prudence_decision": result.get("prudence_decision"),
+        "prudence_decision": res.get("prudence_decision"),
+    }
+
+
+def _run_bi_validated(
+    user_id: str,
+    db: Session,
+    *,
+    query: Optional[str] = None,
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    tier: Optional[str] = None,
+) -> dict[str, Any]:
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+    try:
+        return compute_business_intelligence(
+            user_id=user_id,
+            db=db,
+            query=query,
+            period=period,
+            start_date=start_date,
+            end_date=end_date,
+            tier=tier,
+        )
+    except InvalidBIQueryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/bi/{user_id}")
+def business_intelligence_summary(
+    user_id: str,
+    query: Optional[str] = None,
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    tier: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    return _run_bi_validated(
+        user_id, db, query=query, period=period, start_date=start_date, end_date=end_date, tier=tier
+    )
+
+
+@router.get("/bi/{user_id}/revenue")
+def business_intelligence_revenue(
+    user_id: str,
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    tier: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    bi = _run_bi_validated(
+        user_id, db, period=period, start_date=start_date, end_date=end_date, tier=tier
+    )
+    return {
+        "user_id": user_id,
+        "currency": bi["currency"],
+        "period": bi["period"],
+        "tier_filter": bi["tier_filter"],
+        "supporting_transactions_count": bi["supporting_transactions_count"],
+        "provenance_breakdown": bi["provenance_breakdown"],
+        "missing_data_warnings": bi["missing_data_warnings"],
+        "revenue": bi["revenue_intelligence"],
+        "chart": bi["charts"]["revenue_over_time"],
+    }
+
+
+@router.get("/bi/{user_id}/expenses")
+def business_intelligence_expenses(
+    user_id: str,
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    tier: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    bi = _run_bi_validated(
+        user_id, db, period=period, start_date=start_date, end_date=end_date, tier=tier
+    )
+    return {
+        "user_id": user_id,
+        "currency": bi["currency"],
+        "period": bi["period"],
+        "tier_filter": bi["tier_filter"],
+        "supporting_transactions_count": bi["supporting_transactions_count"],
+        "provenance_breakdown": bi["provenance_breakdown"],
+        "missing_data_warnings": bi["missing_data_warnings"],
+        "expenses": bi["expense_intelligence"],
+        "charts": {
+            "expenses_over_time": bi["charts"]["expenses_over_time"],
+            "expense_by_category": bi["charts"]["expense_by_category"],
+        },
+    }
+
+
+@router.get("/bi/{user_id}/profit")
+def business_intelligence_profit(
+    user_id: str,
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    tier: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    bi = _run_bi_validated(
+        user_id, db, period=period, start_date=start_date, end_date=end_date, tier=tier
+    )
+    return {
+        "user_id": user_id,
+        "currency": bi["currency"],
+        "period": bi["period"],
+        "tier_filter": bi["tier_filter"],
+        "provenance_breakdown": bi["provenance_breakdown"],
+        "missing_data_warnings": bi["missing_data_warnings"],
+        "conflicting_records": bi["conflicting_records"],
+        "profit_and_cash_flow": bi["totals"],
+        "month_over_month_comparison": bi["month_over_month_comparison"],
+        "chart": bi["charts"]["profit_trend"],
+    }
+
+
+@router.get("/bi/{user_id}/receivables")
+def business_intelligence_receivables(
+    user_id: str,
+    db: Session = Depends(get_db),
+):
+    bi = _run_bi_validated(user_id, db)
+    return {
+        "user_id": user_id,
+        "currency": bi["currency"],
+        "receivables": bi["receivables_intelligence"],
+        "overdue_customers": bi["overdue_customers"],
+        "chart": bi["charts"]["customer_receivables"],
+    }
+
+
+@router.get("/bi/{user_id}/charts")
+def business_intelligence_charts(
+    user_id: str,
+    period: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    tier: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    bi = _run_bi_validated(
+        user_id, db, period=period, start_date=start_date, end_date=end_date, tier=tier
+    )
+    return {
+        "user_id": user_id,
+        "currency": bi["currency"],
+        "period": bi["period"],
+        "charts": bi["charts"],
     }
 
 
@@ -429,14 +865,112 @@ def file_samadhaan(receivable_id: str, db: Session = Depends(get_db)):
 @router.post("/lsp/query")
 def lsp_query(payload: LSPQueryRequest, db: Session = Depends(get_db)):
     sid = payload.session_id or str(uuid.uuid4())
-    res = run_lsp_sequence(
+    wf_out = run_langgraph_workflow(
+        workflow_id=sid,
+        workflow_type="loan_assessment",
         user_id=payload.user_id,
+        raw_input={
+            "stated_purpose": payload.stated_purpose,
+            "requested_amount": payload.requested_amount,
+        },
+        explicit_dossier_request=False,
+    )
+    res = wf_out.get("result") or {}
+    return {
+        "session_id": sid,
+        "workflow_id": sid,
+        "purpose_classification": res.get("purpose_classification"),
+        "prudence_decision": res.get("prudence_decision"),
+        "prudence_details": res.get("prudence_details"),
+        "eligibility_results": (res.get("eligibility_result") or {}).get("schemes") if res.get("eligibility_result") else None,
+        "dossier_draft": res.get("dossier_draft"),
+    }
+
+
+class DossierGenerateRequest(BaseModel):
+    scheme_code: Optional[str] = None
+    stated_purpose: str = "working capital or business growth support"
+    requested_amount: Optional[float] = None
+    session_id: Optional[str] = None
+    workflow_id: Optional[str] = None
+    force_new_version: bool = False
+
+
+@router.post("/dossier/{user_id}/generate")
+def generate_dossier(
+    user_id: str,
+    payload: DossierGenerateRequest,
+    db: Session = Depends(get_db),
+):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    biz = db.query(Business).filter(Business.user_id == uid).first()
+    if not biz:
+        raise HTTPException(status_code=404, detail="Business not found")
+    dossier = assemble_dossier(
+        user_id=user_id,
+        scheme_code=payload.scheme_code,
+        db=db,
         stated_purpose=payload.stated_purpose,
         requested_amount=payload.requested_amount,
-        db=db,
-        session_id=sid,
+        session_id=payload.session_id,
+        workflow_id=payload.workflow_id,
+        force_new_version=payload.force_new_version,
     )
-    return {"session_id": sid, **res}
+    return dossier.model_dump(exclude_none=True)
+
+
+@router.get("/dossiers/{user_id}")
+def list_user_dossiers(user_id: str, db: Session = Depends(get_db)):
+    try:
+        uid = uuid.UUID(user_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid user_id UUID")
+    rows = (
+        db.query(Dossier)
+        .filter(Dossier.user_id == uid)
+        .order_by(Dossier.version.desc(), Dossier.created_at.desc())
+        .all()
+    )
+    return {"user_id": user_id, "dossiers": [serialize_dossier_metadata(r) for r in rows]}
+
+
+@router.get("/dossiers/{user_id}/{dossier_id}/status")
+def get_user_dossier_status(
+    user_id: str, dossier_id: str, db: Session = Depends(get_db)
+):
+    try:
+        uid = uuid.UUID(user_id)
+        did = uuid.UUID(dossier_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid UUID")
+    row = db.query(Dossier).filter(Dossier.dossier_id == did, Dossier.user_id == uid).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Dossier not found for user")
+    return serialize_dossier_metadata(row, include_payload=True)
+
+
+@router.get("/dossiers/{user_id}/{dossier_id}/download")
+def download_user_dossier_pdf(
+    user_id: str, dossier_id: str, db: Session = Depends(get_db)
+):
+    try:
+        uid = uuid.UUID(user_id)
+        did = uuid.UUID(dossier_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid UUID")
+    row = db.query(Dossier).filter(Dossier.dossier_id == did, Dossier.user_id == uid).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Dossier not found for user")
+    if not row.pdf_storage_path or not Path(row.pdf_storage_path).exists():
+        raise HTTPException(status_code=404, detail="Dossier PDF not available")
+    return FileResponse(
+        path=row.pdf_storage_path,
+        media_type="application/pdf",
+        filename=f"nidhara_dossier_v{row.version or 1}.pdf",
+    )
 
 
 @router.get("/dossier/{user_id}/{scheme_code}")

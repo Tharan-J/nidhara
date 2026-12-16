@@ -89,11 +89,14 @@ export async function fetchAdminApi<T>(
     });
 
     if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
+        setAdminToken(null);
+      }
       return {
         status: "unauthorized",
         data: null,
         httpStatus: res.status,
-        message: "Access denied. Admin authorization required.",
+        message: "Access denied. Admin authentication required.",
         endpoint: path,
       };
     }

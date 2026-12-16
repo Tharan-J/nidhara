@@ -19,70 +19,136 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/AdminShell";
 import { UnavailableState } from "@/components/ui/DataState";
-import { fetchAdminApi } from "@/lib/apiClient";
 import { useDemoMode } from "@/lib/demoMode";
+import {
+  fetchDashboardSummary,
+  fetchWorkflows,
+  type AdminDashboardSummary,
+  type GlobalWorkflowItem,
+} from "@/lib/monitoringApi";
 
 export default function ExecutiveDashboardPage() {
   const [demo] = useDemoMode();
-  const [liveSummary, setLiveSummary] = useState<{
-    total_msmes: number;
-    verified_profiles: number;
-    scheme_eligible: number;
-    pending_reviews: number;
-  } | null>(null);
+  const [liveSummary, setLiveSummary] = useState<AdminDashboardSummary | null>(null);
+  const [recentWorkflows, setRecentWorkflows] = useState<GlobalWorkflowItem[]>([]);
   const [liveError, setLiveError] = useState<string | null>(null);
+
+  const loadLive = async () => {
+    const [sumRes, wfRes] = await Promise.all([
+      fetchDashboardSummary(),
+      fetchWorkflows({ page: 1, page_size: 5 }),
+    ]);
+    if (sumRes.status === "ok" && sumRes.data) {
+      setLiveSummary(sumRes.data);
+      setLiveError(null);
+    } else {
+      setLiveSummary(null);
+      setLiveError(sumRes.message || "Live backend metrics unavailable.");
+    }
+    if (wfRes.status === "ok" && wfRes.data?.workflows) {
+      setRecentWorkflows(wfRes.data.workflows);
+    } else {
+      setRecentWorkflows([]);
+    }
+  };
 
   useEffect(() => {
     if (demo) return;
-    (async () => {
-      const res = await fetchAdminApi<{
-        total_msmes: number;
-        verified_profiles: number;
-        scheme_eligible: number;
-        pending_reviews: number;
-      }>("/api/v1/admin/dashboard/summary");
-      if (res.status === "ok" && res.data) {
-        setLiveSummary(res.data);
-        setLiveError(null);
-      } else {
-        setLiveSummary(null);
-        setLiveError(res.message || "Live backend metrics unavailable.");
-      }
-    })();
+    loadLive();
   }, [demo]);
 
   if (!demo) {
     return (
       <AdminShell title="Dashboard">
-        <div>
+        <div className="flex items-center justify-between">
           <p className="text-xs text-[#64748B]">
-            Monitor MSME credit readiness and AI operations.
+            Monitor MSME credit readiness, collection sessions, workflows, and LLM usage.
           </p>
+          <button
+            type="button"
+            onClick={loadLive}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Refresh
+          </button>
         </div>
         {liveError ? (
           <UnavailableState
             title="Live Backend Metrics Unavailable"
-            message={`${liveError} Sign in on Scheme Management (/admin/approvals) or switch to Demo Mode to preview.`}
+            message={liveError}
           />
         ) : !liveSummary ? (
           <p className="text-xs text-[#64748B]">Loading live dashboard metrics...</p>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Total MSMEs</p>
-              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.total_msmes}</p>
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <p className="text-xs text-[#64748B]">Registered Businesses</p>
+                <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.total_msmes}</p>
+                <p className="mt-1 text-[11px] text-[#64748B]">Active collections: {liveSummary.active_collections}</p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <p className="text-xs text-[#64748B]">Workflows (Completed / Active)</p>
+                <p className="text-2xl font-bold text-[#1F2937]">
+                  {liveSummary.completed_workflows} / {liveSummary.processing_workflows + liveSummary.awaiting_clarification_workflows}
+                </p>
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Awaiting clarification: {liveSummary.awaiting_clarification_workflows} · Failed: {liveSummary.failed_workflows}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <p className="text-xs text-[#64748B]">Agent Executions</p>
+                <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.total_executions}</p>
+                <p className="mt-1 text-[11px] text-[#64748B]">Pending clarifications: {liveSummary.pending_reviews}</p>
+              </div>
+              <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <p className="text-xs text-[#64748B]">LLM Calls & Recorded Cost</p>
+                <p className="text-2xl font-bold text-[#1F2937]">
+                  {liveSummary.total_llm_calls} ({liveSummary.total_tokens.toLocaleString()} tok)
+                </p>
+                <p className="mt-1 text-[11px] text-[#64748B]">
+                  Cost: {liveSummary.total_cost_usd !== null ? `$${liveSummary.total_cost_usd.toFixed(6)}` : "Unavailable"}
+                </p>
+              </div>
             </div>
+
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Verified Profiles</p>
-              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.verified_profiles}</p>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="font-semibold text-slate-800">System Status:</span>
+                <span className={liveSummary.postgres_ok ? "text-emerald-700" : "text-rose-700"}>
+                  PostgreSQL: {liveSummary.postgres_ok ? "Connected" : "Degraded"}
+                </span>
+                <span className={liveSummary.gemini_configured ? "text-emerald-700" : "text-amber-700"}>
+                  Gemini: {liveSummary.gemini_configured ? "Configured" : "Not configured"}
+                </span>
+                <span className={liveSummary.sarvam_configured ? "text-emerald-700" : "text-amber-700"}>
+                  Sarvam: {liveSummary.sarvam_configured ? "Configured" : "Not configured"}
+                </span>
+              </div>
             </div>
+
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Scheme-Eligible</p>
-              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.scheme_eligible}</p>
-            </div>
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <p className="text-xs text-[#64748B]">Pending Reviews</p>
-              <p className="text-2xl font-bold text-[#1F2937]">{liveSummary.pending_reviews}</p>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900">Recent Workflows</h2>
+                <Link href="/operations/workflows" className="text-xs font-medium text-emerald-800 hover:underline">
+                  View all →
+                </Link>
+              </div>
+              {recentWorkflows.length === 0 ? (
+                <p className="text-xs text-slate-500">No workflows executed yet.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 text-xs">
+                  {recentWorkflows.map((w) => (
+                    <div key={w.global_workflow_id} className="flex items-center justify-between py-2">
+                      <div>
+                        <span className="font-mono font-medium text-slate-900">{w.global_workflow_id}</span>
+                        <span className="ml-2 text-slate-500">{w.workflow_type} · stage: {w.current_stage}</span>
+                      </div>
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">{w.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

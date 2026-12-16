@@ -22,64 +22,83 @@ def readiness_coach_node(state: dict[str, Any]) -> dict[str, Any]:
     raw_input = dict(state.get("raw_input") or {})
     node_id = state.get("last_created_node_id")
 
-    # If we just resolved a clarification in this turn, proceed to receivables_monitor
-    if raw_input.get("clarification_resolved"):
+    # If a clarification was just flagged unresolved or upgraded/unchanged without remaining gaps,
+    # avoid infinite loops; if value_corrected, re-evaluate the updated node for any remaining gaps (e.g. T4 >= 10000).
+    clar_res = raw_input.get("clarification_resolution")
+    if raw_input.get("clarification_resolved") and clar_res in ("tier_upgraded", "tier_unchanged"):
+        return {"pending_clarifications": []}
+    if clar_res == "node_flagged_unresolved":
         return {"pending_clarifications": []}
 
     db = SessionLocal()
     try:
         graph_view = load_graph_view(user_id=user_id, db=db)
-        node = graph_view.get_node(node_id) if node_id else None
         proposals: list[dict[str, Any]] = []
         now = datetime.now(timezone.utc)
 
-        # 1. Check plausibility flag from Stage 3
-        plausibility_flag = raw_input.get("plausibility_flag")
-        if plausibility_flag and node_id:
-            ex = ClarificationExchange(
-                exchange_id=str(uuid.uuid4()),
-                session_id=session_id,
-                raised_by="normalization_plausibility_check",
-                question=plausibility_flag["question"],
-                related_node_id=node_id,
-                proposed_update={"proposed_amount": plausibility_flag.get("proposed_amount")},
-                timestamp_asked=now,
-            )
-            proposals.append(ex.model_dump(mode="json"))
+        # 1. Check plausibility flags from Stage 3
+        p_flags = list(raw_input.get("plausibility_flags") or [])
+        if not p_flags and raw_input.get("plausibility_flag"):
+            p_flags = [raw_input["plausibility_flag"]]
 
-        # 2. Gap detection on the newly created node (tier vs claim)
-        elif node and node_id:
-            flags = node.get("normalization_flags") or []
-            amount = node.get("amount")
-            tier = node.get("tier")
-
-            if "amount_missing" in flags or "amount_parse_failed" in flags:
+        for pf in p_flags:
+            rel_nid = pf.get("related_node_id") or node_id
+            if rel_nid:
                 ex = ClarificationExchange(
                     exchange_id=str(uuid.uuid4()),
                     session_id=session_id,
-                    raised_by="readiness_coach",
-                    question=(
-                        f"I recorded '{node.get('description') or 'this entry'}', "
-                        "but the exact amount was unclear. What is the amount in INR?"
-                    ),
-                    related_node_id=node_id,
+                    raised_by="normalization_plausibility_check",
+                    question=pf["question"],
+                    related_node_id=rel_nid,
+                    proposed_update={"proposed_amount": pf.get("proposed_amount")},
                     timestamp_asked=now,
                 )
                 proposals.append(ex.model_dump(mode="json"))
-            elif tier == "T3_self_declared" and amount is not None and float(amount) >= 10000:
-                ex = ClarificationExchange(
-                    exchange_id=str(uuid.uuid4()),
-                    session_id=session_id,
-                    raised_by="readiness_coach",
-                    question=(
-                        f"You declared a {node.get('category')} of ₹{float(amount):,.0f} "
-                        f"({node.get('description') or 'entry'}). Do you have a bill, receipt, or ledger photo "
-                        "to upgrade this to documentary evidence (T2)?"
-                    ),
-                    related_node_id=node_id,
-                    timestamp_asked=now,
-                )
-                proposals.append(ex.model_dump(mode="json"))
+
+        # 2. Gap detection on newly created nodes (or single node_id)
+        if not proposals:
+            target_ids = list(state.get("created_node_ids") or [])
+            if not target_ids and node_id:
+                target_ids = [node_id]
+            for tid in target_ids:
+                node = graph_view.get_node(tid)
+                if not node:
+                    continue
+                flags = node.get("normalization_flags") or []
+                if "unresolved" in flags:
+                    continue
+                amount = node.get("amount")
+                tier = node.get("tier")
+
+                if "amount_missing" in flags or "amount_parse_failed" in flags:
+                    ex = ClarificationExchange(
+                        exchange_id=str(uuid.uuid4()),
+                        session_id=session_id,
+                        raised_by="readiness_coach",
+                        question=(
+                            f"I recorded '{node.get('description') or 'this entry'}', "
+                            "but the exact amount was unclear. What is the amount in INR?"
+                        ),
+                        related_node_id=tid,
+                        timestamp_asked=now,
+                    )
+                    proposals.append(ex.model_dump(mode="json"))
+                    break
+                elif tier == "T4_self_declared" and amount is not None and float(amount) >= 10000:
+                    ex = ClarificationExchange(
+                        exchange_id=str(uuid.uuid4()),
+                        session_id=session_id,
+                        raised_by="readiness_coach",
+                        question=(
+                            f"You declared a {node.get('category')} of ₹{float(amount):,.0f} "
+                            f"({node.get('description') or 'entry'}). Do you have a bill, receipt, or ledger photo "
+                            "to upgrade this to documentary evidence (T3)?"
+                        ),
+                        related_node_id=tid,
+                        timestamp_asked=now,
+                    )
+                    proposals.append(ex.model_dump(mode="json"))
+                    break
 
         # Persist proposed clarifications to DB
         for p in proposals:

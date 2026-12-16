@@ -39,10 +39,10 @@ def test_normalize_counterparty_honorifics():
 
 def test_tier_assignment_rules():
     assert stage_4_assign_tier("bank_integration", "high") == "T1_source_attested"
-    assert stage_4_assign_tier("invoice_photo", "medium") == "T2_owner_documentary"
-    assert stage_4_assign_tier("invoice_photo", "low") == "T3_self_declared"
-    assert stage_4_assign_tier("voice_note", "high") == "T3_self_declared"
-    assert stage_4_assign_tier("invoice_photo", "high", extraction_failed=True) == "T3_self_declared"
+    assert stage_4_assign_tier("invoice_photo", "medium") == "T3_owner_documentary"
+    assert stage_4_assign_tier("invoice_photo", "low") == "T4_self_declared"
+    assert stage_4_assign_tier("voice_note", "high") == "T4_self_declared"
+    assert stage_4_assign_tier("invoice_photo", "high", extraction_failed=True) == "T4_self_declared"
 
 
 def test_corroboration_linking():
@@ -61,7 +61,7 @@ def test_corroboration_linking():
 
     n2 = EvidenceNode(
         node_id="n2",
-        tier="T2_owner_documentary",
+        tier="T3_owner_documentary",
         category="revenue",
         amount=10100.0,  # within 2%
         date=date(2026, 11, 12),  # within 3 days

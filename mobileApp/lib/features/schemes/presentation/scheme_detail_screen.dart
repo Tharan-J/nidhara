@@ -5,6 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
 
 /// Screen 08 — Scheme Detail (MUDRA Shishu Loan)
@@ -14,6 +17,10 @@ class SchemeDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveSchemeDetail(context, ref);
+    }
     return NidharaScaffold(
       backgroundColor: AppColors.background,
       body: Stack(
@@ -372,6 +379,123 @@ class SchemeDetailScreen extends ConsumerWidget {
         const SizedBox(width: 12),
         Expanded(child: Text(text, style: AppTypography.bodyMd)),
       ],
+    );
+  }
+
+  Widget _buildLiveSchemeDetail(BuildContext context, WidgetRef ref) {
+    final schemesAsync = ref.watch(schemesLiveProvider);
+    final dossierAsync = ref.watch(schemeDossierProvider);
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: <Widget>[
+          Container(
+            height: 56,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: <Widget>[
+                IconButton(
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go(AppRoutes.home);
+                    }
+                  },
+                  icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
+                ),
+                Text('Scheme Details & Dossier', style: AppTypography.headlineSm),
+              ],
+            ),
+          ),
+          Expanded(
+            child: schemesAsync.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (err, _) => Padding(
+                padding: const EdgeInsets.all(20),
+                child: LiveErrorRetryCard(
+                  message: err.toString(),
+                  onRetry: () => ref.invalidate(schemesLiveProvider),
+                ),
+              ),
+              data: (schemes) {
+                if (schemes.isEmpty) {
+                  return Center(
+                    child: Text('No schemes available.', style: AppTypography.bodyMd),
+                  );
+                }
+                final scheme = schemes.first;
+                return ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: <Widget>[
+                    Text(scheme.schemeName, style: AppTypography.headlineMd),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${scheme.schemeType ?? 'Credit Scheme'} · Max Facility: ${formatInrOrDash(scheme.creditFacilityMaxInr)}',
+                      style: AppTypography.bodyMd,
+                    ),
+                    if (scheme.collateralRule != null) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Text('Collateral: ${scheme.collateralRule}', style: AppTypography.bodySm),
+                    ],
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: dossierAsync.isLoading
+                          ? null
+                          : () => ref
+                                .read(schemeDossierProvider.notifier)
+                                .generate(schemeCode: scheme.schemeCode),
+                      icon: const Icon(Icons.description_outlined),
+                      label: Text(
+                        dossierAsync.isLoading
+                            ? 'Generating Dossier...'
+                            : 'Generate Loan Dossier',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    dossierAsync.when(
+                      loading: () => const LinearProgressIndicator(),
+                      error: (err, _) => LiveErrorRetryCard(
+                        message: err.toString(),
+                        onRetry: () => ref
+                            .read(schemeDossierProvider.notifier)
+                            .generate(schemeCode: scheme.schemeCode),
+                      ),
+                      data: (dossier) {
+                        if (dossier == null) return const SizedBox.shrink();
+                        return Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceCard,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.borderCard),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text('Generated Dossier Summary', style: AppTypography.titleMd),
+                              const SizedBox(height: 6),
+                              Text(
+                                (dossier.lspNarrative['summary'] ?? 'Dossier generated.').toString(),
+                                style: AppTypography.bodyMd,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(dossier.clarificationSummary, style: AppTypography.bodySm),
+                              const SizedBox(height: 8),
+                              Text(dossier.disclaimer, style: AppTypography.bodySm),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

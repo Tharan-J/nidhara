@@ -5,7 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_typography.dart';
+import '../../../shared/providers/core_providers.dart';
+import '../../../shared/providers/live_workflow_providers.dart';
+import '../../../shared/widgets/live_state_widgets.dart';
 import '../../../shared/widgets/nidhara_scaffold.dart';
+import '../../../shared/widgets/status_badges.dart';
 
 /// Screen 01 — Home (MSME Companion)
 /// 100% faithful replication of `nidhara_home_msme_companion/code.html`.
@@ -156,6 +160,10 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMock = ref.watch(appModeProvider).isMock;
+    if (!isMock) {
+      return _buildLiveHome(context);
+    }
     return NidharaScaffold(
       backgroundColor: AppColors.background,
       body: Stack(
@@ -897,6 +905,283 @@ class _HomeDashboardScreenState extends ConsumerState<HomeDashboardScreen> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveHome(BuildContext context) {
+    final profileAsync = ref.watch(businessProfileLiveProvider);
+    final biAsync = ref.watch(biSummaryProvider);
+    final collectionAsync = ref.watch(collectionSessionProvider);
+    final clarAsync = ref.watch(pendingClarificationsProvider);
+
+    final profile = profileAsync.value;
+    final ownerGreeting = profile?.ownerName ?? profile?.name ?? 'Business Owner';
+    final businessLabel = profile?.name ?? 'Live Business Profile';
+
+    return NidharaScaffold(
+      backgroundColor: AppColors.background,
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 120),
+        children: <Widget>[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[AppColors.primaryContainer, AppColors.primary],
+              ),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Namaste, $ownerGreeting',
+                            style: AppTypography.headlineLg.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 24,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            businessLabel,
+                            style: AppTypography.bodySm.copyWith(
+                              color: AppColors.onPrimaryContainer,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        ref.invalidate(businessProfileLiveProvider);
+                        ref.invalidate(biSummaryProvider);
+                        ref.invalidate(collectionSessionProvider);
+                        ref.invalidate(pendingClarificationsProvider);
+                      },
+                      icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                collectionAsync.when(
+                  loading: () => const LinearProgressIndicator(color: Colors.white),
+                  error: (_, __) => const SizedBox.shrink(),
+                  data: (coll) {
+                    if (coll == null) return const SizedBox.shrink();
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: <Widget>[
+                          Text(
+                            'Collection: ${coll.status} (${coll.completionPct}%)',
+                            style: AppTypography.bodySm.copyWith(color: Colors.white),
+                          ),
+                          if (coll.isAwaitingClarification)
+                            TextButton(
+                              onPressed: () => context.go(AppRoutes.voiceAssistant),
+                              child: const Text(
+                                'Answer Clarification',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if ((clarAsync.value ?? const []).isNotEmpty) ...<Widget>[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.badgeAmberBg,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        const Icon(Icons.question_answer_outlined, color: AppColors.badgeAmberText),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            clarAsync.value!.first.question,
+                            style: AppTypography.bodySm.copyWith(color: AppColors.badgeAmberText),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => context.go(AppRoutes.voiceAssistant),
+                          child: const Text('Reply'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                biAsync.when(
+                  loading: () => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                  error: (err, _) => LiveErrorRetryCard(
+                    message: err.toString(),
+                    onRetry: () => ref.invalidate(biSummaryProvider),
+                  ),
+                  data: (bi) {
+                    if (bi == null || !bi.hasAnyData) {
+                      return Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.borderCard),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text('No financial records yet', style: AppTypography.headlineSm),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Upload bank statements, invoices, or speak to Nidhara to build your live financial profile.',
+                              style: AppTypography.bodySm,
+                            ),
+                            const SizedBox(height: 14),
+                            ElevatedButton.icon(
+                              onPressed: () => context.go(AppRoutes.voiceAssistant),
+                              icon: const Icon(Icons.mic_rounded),
+                              label: const Text('Start Collection in Voice Assistant'),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final totals = bi.totals;
+                    final profitVal = totals.verifiedProfitInr ?? totals.estimatedProfitInr;
+                    final profitLabel = totals.profitStatus == 'verified'
+                        ? 'Verified Profit'
+                        : 'Estimated Profit';
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Text('Business Snapshot', style: AppTypography.headlineSm),
+                            EvidenceTierBadge(
+                              tier: bi.provenance.dominantTier,
+                              languageCode: profile?.preferredLanguage ?? 'en',
+                              showTechnicalCode: true,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: _liveMetricCard(
+                                'Revenue',
+                                formatInrOrDash(totals.revenueInr),
+                                AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _liveMetricCard(
+                                'Recorded Expenses',
+                                formatInrOrDash(totals.recordedExpensesInr),
+                                AppColors.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: _liveMetricCard(
+                                profitLabel,
+                                formatInrOrDash(profitVal),
+                                AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _liveMetricCard(
+                                'Receivables Owed',
+                                formatInrOrDash(totals.receivablesOwedInr),
+                                AppColors.badgeAmberText,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        LiveMissingWarningsBanner(warnings: bi.missingDataWarnings),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: _showRadialAddMenu,
+                  icon: const Icon(Icons.add_circle_outline_rounded),
+                  label: const Text('Add Transaction or Upload Document'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _liveMetricCard(String label, String value, Color valueColor) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.borderCard),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(label, style: AppTypography.bodySm),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: AppTypography.headlineSm.copyWith(
+              color: valueColor,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],

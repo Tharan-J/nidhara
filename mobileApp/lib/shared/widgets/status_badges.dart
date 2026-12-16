@@ -90,7 +90,6 @@ class EvidenceTierBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final StatusTone tone = switch (tier) {
       EvidenceTier.t1 => StatusTone.completed,
-      EvidenceTier.t2 => StatusTone.info,
       EvidenceTier.t3 => StatusTone.inProgress,
       EvidenceTier.t4 => StatusTone.neutral,
     };
@@ -102,7 +101,7 @@ class EvidenceTierBadge extends StatelessWidget {
     return StatusChip(
       label: label,
       tone: tone,
-      icon: tier == EvidenceTier.t1 || tier == EvidenceTier.t2
+      icon: tier == EvidenceTier.t1
           ? Icons.verified_outlined
           : tier == EvidenceTier.t3
           ? Icons.fact_check_outlined

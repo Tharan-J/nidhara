@@ -11,6 +11,7 @@ import '../../../business_ledger/domain/ledger_entry.dart';
 import '../../../business_profile/domain/business_profile.dart';
 import '../../../documents/domain/business_document.dart';
 import '../../../financial_evidence/domain/financial_evidence_models.dart';
+import '../../../../shared/providers/live_workflow_providers.dart';
 import '../../data/repositories/demo_voice_repository.dart';
 import '../../data/repositories/remote_voice_repository.dart';
 import '../../data/services/audio_playback_service.dart';
@@ -43,10 +44,18 @@ final voiceRepositoryProvider = Provider<VoiceRepository>((ref) {
 });
 
 final speechRecognitionProvider = Provider<SpeechRecognitionService>((ref) {
+  final mode = ref.watch(appModeProvider);
+  if (mode.isMock) {
+    return ref.watch(demoVoiceRepositoryProvider);
+  }
   return ref.watch(remoteVoiceRepositoryProvider);
 });
 
 final speechSynthesisProvider = Provider<SpeechSynthesisService>((ref) {
+  final mode = ref.watch(appModeProvider);
+  if (mode.isMock) {
+    return ref.watch(demoVoiceRepositoryProvider);
+  }
   return ref.watch(remoteVoiceRepositoryProvider);
 });
 
@@ -180,7 +189,8 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     final path = await recorder.stopRecording();
 
     final lang = ref.read(languageProvider);
-    if (AppConfig.hasLiveBackend) {
+    final isLive = ref.read(appModeProvider).isLive;
+    if (isLive && AppConfig.hasLiveBackend) {
       if (path == null || path.isEmpty) {
         state = state.copyWith(
           phase: VoiceSessionPhase.error,
@@ -368,10 +378,10 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
     if (!message.isSimulated) {
       final bytes = message.audioBytes;
       if (bytes == null || bytes.isEmpty) {
+        // Text replies or environments where TTS audio is unavailable still succeed cleanly.
         state = state.copyWith(
-          phase: VoiceSessionPhase.error,
+          phase: VoiceSessionPhase.completed,
           clearReplayId: true,
-          errorMessage: 'Backend did not return TTS audio for this reply.',
         );
         return;
       }
@@ -506,37 +516,72 @@ class VoiceSessionController extends Notifier<VoiceSessionState> {
         }).toList(),
       );
 
-      try {
-        final backendService = ref.read(nidharaBackendServiceProvider);
-        final currentSessionId = ref.read(workflowSessionProvider).sessionId;
-        final res = await backendService.ingestPhoto(
-          userId: userId,
-          bytes: item.bytes,
-          filename: item.filename,
-          sourceType: 'invoice_photo',
-          sessionId: currentSessionId.isNotEmpty ? currentSessionId : null,
-          onSendProgress: (sent, total) {
-            if (total <= 0) return;
-            final prog = (sent / total).clamp(0.0, 1.0);
-            state = state.copyWith(
-              attachments: state.attachments.map((a) {
-                return a.id == item.id ? a.copyWith(progress: prog) : a;
-              }).toList(),
-            );
-          },
-        );
-        final returnedSid = res['session_id'];
-        if (returnedSid is String && returnedSid.isNotEmpty) {
-          ref.read(workflowSessionProvider.notifier).updateIds(sessionId: returnedSid);
-        }
-
+      final ext = item.extension.toLowerCase();
+      if (!AppConfig.allowedDocumentExtensions.contains(ext)) {
         state = state.copyWith(
           attachments: state.attachments.map((a) {
-            return a.id == item.id ? a.copyWith(status: AttachmentStatus.uploaded, progress: 1.0) : a;
+            return a.id == item.id
+                ? a.copyWith(
+                    status: AttachmentStatus.error,
+                    errorMessage: 'Unsupported format .$ext. Use PDF, JPG, or PNG.',
+                  )
+                : a;
           }).toList(),
         );
+        continue;
+      }
+      if (item.sizeBytes > AppConfig.maxDocumentSizeBytes) {
+        state = state.copyWith(
+          attachments: state.attachments.map((a) {
+            return a.id == item.id
+                ? a.copyWith(
+                    status: AttachmentStatus.error,
+                    errorMessage: 'File exceeds 10 MB limit.',
+                  )
+                : a;
+          }).toList(),
+        );
+        continue;
+      }
 
-        ref.read(documentVaultProvider.notifier).syncFromBackend();
+      try {
+        final res = await ref
+            .read(collectionSessionProvider.notifier)
+            .uploadDocument(
+              bytes: item.bytes,
+              filename: item.filename,
+              onSendProgress: (sent, total) {
+                if (total <= 0) return;
+                final prog = (sent / total).clamp(0.0, 1.0);
+                state = state.copyWith(
+                  attachments: state.attachments.map((a) {
+                    return a.id == item.id ? a.copyWith(progress: prog) : a;
+                  }).toList(),
+                );
+              },
+            );
+        final doc = res['document'] is Map<String, dynamic>
+            ? res['document'] as Map<String, dynamic>
+            : const <String, dynamic>{};
+        final procStatus = (doc['processing_status'] ?? 'extracted').toString();
+        if (procStatus == 'failed') {
+          state = state.copyWith(
+            attachments: state.attachments.map((a) {
+              return a.id == item.id
+                  ? a.copyWith(
+                      status: AttachmentStatus.error,
+                      errorMessage: (doc['error_message'] ?? 'Extraction failed').toString(),
+                    )
+                  : a;
+            }).toList(),
+          );
+        } else {
+          state = state.copyWith(
+            attachments: state.attachments.map((a) {
+              return a.id == item.id ? a.copyWith(status: AttachmentStatus.uploaded, progress: 1.0) : a;
+            }).toList(),
+          );
+        }
       } on AppFailure catch (e) {
         state = state.copyWith(
           attachments: state.attachments.map((a) {
