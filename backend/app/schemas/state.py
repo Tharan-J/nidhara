@@ -5,7 +5,7 @@ import datetime as dt
 
 class EvidenceNode(BaseModel):
     node_id: str
-    tier: Literal["T1_source_attested", "T3_owner_documentary", "T4_self_declared"]
+    tier: Literal["T1_source_attested", "T2_owner_documentary", "T3_self_declared"]
     category: Literal["revenue", "expense", "receivable", "payable", "asset", "photo"]
     amount: Optional[float] = None
     date: Optional[dt.date] = None

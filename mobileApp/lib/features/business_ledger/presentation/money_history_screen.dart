@@ -597,8 +597,8 @@ class _MoneyHistoryScreenState extends ConsumerState<MoneyHistoryScreen> {
                     final tier = cat == 'bank_statement'
                         ? EvidenceTier.t1
                         : doc.processingStatus == 'failed'
-                        ? EvidenceTier.t4
-                        : EvidenceTier.t3;
+                        ? EvidenceTier.t3
+                        : EvidenceTier.t2;
                     final txns = (doc.extractedData?['transactions'] is List)
                         ? (doc.extractedData!['transactions'] as List)
                               .whereType<Map<String, dynamic>>()

@@ -330,7 +330,7 @@ class DocumentVaultNotifier extends Notifier<List<BusinessDocument>> {
       uploadedAt: DateTime.now(),
       processingState: procState,
       verificationState: DocumentVerificationState.selfReportedPending,
-      evidenceTier: EvidenceTier.t3,
+      evidenceTier: EvidenceTier.t2,
       missingDetails: status == 'clarification_required'
           ? 'Clarification required by Readiness Coach'
           : 'Processed by backend LangGraph pipeline',

@@ -494,11 +494,11 @@ function EvidenceGraphExplorerContent() {
                 }
                 className="rounded border border-[#E2E8F0] bg-white px-2 py-1 text-xs text-[#0F172A]"
               >
-                <option value="ALL">All Tiers (T1–T4)</option>
+                <option value="ALL">All Tiers (T1–T3)</option>
                 <option value="T1">T1 — Source-attested</option>
                 <option value="T2">T2 — Third-party confirmed</option>
-                <option value="T3">T3 — Internally corroborated</option>
-                <option value="T4">T4 — Self-declared</option>
+                <option value="T2">T2 — Internally corroborated</option>
+                <option value="T3">T3 — Self-declared</option>
               </select>
 
               <input

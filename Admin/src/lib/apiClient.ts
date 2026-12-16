@@ -27,7 +27,7 @@ export function setAdminToken(token: string | null): void {
 }
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://nidhara.onrender.com";
 
 const GET_CACHE_TTL_MS = 10_000;
 let cacheEpoch = 0;

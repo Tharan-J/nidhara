@@ -51,7 +51,7 @@ def _ingest_single_item(
         node_id = str(uuid.uuid4())
         node = EvidenceNode(
             node_id=node_id,
-            tier="T4_self_declared",
+            tier="T3_self_declared",
             category="revenue",
             description=item.get("text") or item.get("transcript") or "Manual review needed",
             source_type=source_type,
@@ -162,7 +162,7 @@ def evidence_node(state: dict[str, Any]) -> dict[str, Any]:
                         resolution = "value_corrected"
 
             if supporting_photo or media_url:
-                updates["tier"] = "T3_owner_documentary"
+                updates["tier"] = "T2_owner_documentary"
                 if media_url:
                     updates["media_url"] = media_url
                 resolution = "tier_upgraded"

@@ -143,8 +143,8 @@ class BusinessLedgerNotifier extends Notifier<LedgerState> {
       amountInr: draft.amountInr,
       date: draft.date,
       description: draft.description.trim(),
-      // Owner-entered entries remain self-declared (T4) until corroborated by a bill/bank record.
-      tier: EvidenceTier.t4,
+      // Owner-entered entries remain self-declared (T3) until corroborated by a bill/bank record.
+      tier: EvidenceTier.t3,
       isSelfDeclared: true,
     );
 

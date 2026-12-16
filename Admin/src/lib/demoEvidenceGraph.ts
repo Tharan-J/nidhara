@@ -63,7 +63,7 @@ export const DEMO_EVIDENCE_GRAPH: EvidenceGraphPayload = {
       nodeType: "Order",
       amount: 245000,
       date: "2026-11-12",
-      evidenceTier: "T3",
+      evidenceTier: "T2",
       verificationOutcome: "Supported",
       sourceIndependence: "Independent",
       documentRef: "PO_4419.pdf",
@@ -113,7 +113,7 @@ export const DEMO_EVIDENCE_GRAPH: EvidenceGraphPayload = {
       nodeType: "Receipt",
       amount: 183500,
       date: "2026-11-20",
-      evidenceTier: "T4",
+      evidenceTier: "T3",
       verificationOutcome: "Challenged",
       sourceIndependence: "Same Transaction",
       documentRef: "RCPT_77.jpg",
@@ -187,12 +187,12 @@ export const DEMO_EVIDENCE_GRAPH: EvidenceGraphPayload = {
     transactions: [
       { id: "TXN_BANK_901", type: "Bank", amount: "₹2,45,000", date: "2026-11-16", tier: "T1", outcome: "Supported" },
       { id: "TXN_UPI_412", type: "UPI", amount: "₹1,83,500", date: "2026-11-20", tier: "T1", outcome: "Supported" },
-      { id: "RCPT_77", type: "Receipt", amount: "₹1,83,500", date: "2026-11-20", tier: "T4", outcome: "Challenged" },
+      { id: "RCPT_77", type: "Receipt", amount: "₹1,83,500", date: "2026-11-20", tier: "T3", outcome: "Challenged" },
     ],
     source_documents: [
       { doc: "HDFC_STMT_NOV.pdf", category: "Bank Statement", tier: "T1", confidence: "99%" },
       { doc: "INV_089.pdf", category: "Invoice", tier: "T2", confidence: "96%" },
-      { doc: "RCPT_77.jpg", category: "Receipt", tier: "T4", confidence: "78%" },
+      { doc: "RCPT_77.jpg", category: "Receipt", tier: "T3", confidence: "78%" },
     ],
     verification_history: [
       { id: "ver_204", version: "v2.4", status: "Completed with Findings", findings: 1, timestamp: "2026-12-05 11:40" },

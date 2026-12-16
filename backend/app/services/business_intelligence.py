@@ -15,8 +15,8 @@ from app.services.graph_store import EvidenceGraphView, load_graph_view
 IST = timezone(timedelta(hours=5, minutes=30))
 TIER_RANK = {
     "T1_source_attested": 1,
-    "T3_owner_documentary": 2,
-    "T4_self_declared": 3,
+    "T2_owner_documentary": 2,
+    "T3_self_declared": 3,
 }
 VALID_TIERS = set(TIER_RANK.keys())
 
@@ -136,7 +136,7 @@ def _deduplicate_corroborated_nodes(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """
     Deduplicate corroborated BTEG clusters so corroborated transactions are not double-counted.
-    Selects the highest-strength tier node (T1 > T3 > T4) per cluster and records conflicts if amounts differ > 2%.
+    Selects the highest-strength tier node (T1 > T2 > T3) per cluster and records conflicts if amounts differ > 2%.
     """
     nodes = graph_view.get_nodes()
     node_map = {n["node_id"]: n for n in nodes}
@@ -154,7 +154,7 @@ def _deduplicate_corroborated_nodes(
         members = [node_map[nid] for nid in comp if nid in node_map]
         if not members:
             continue
-        members.sort(key=lambda n: TIER_RANK.get(n.get("tier", "T4_self_declared"), 99))
+        members.sort(key=lambda n: TIER_RANK.get(n.get("tier", "T3_self_declared"), 99))
         primary = dict(members[0])
         primary["corroborated_node_ids"] = [m["node_id"] for m in members]
         primary["source_media_urls"] = list(
@@ -208,7 +208,7 @@ def compute_business_intelligence(
     """
     Deterministic Business Intelligence over persisted BTEG and Receivable records.
     Read-only: never writes to BTEG, never restarts onboarding, never invokes LSP.
-    Distinguishes T1 (source-attested), T3 (owner-documented), and T4 (self-declared),
+    Distinguishes T1 (source-attested), T2 (owner-documented), and T3 (self-declared),
     avoids double-counting corroborated evidence, and never treats missing data as zero.
     """
     if tier and tier not in VALID_TIERS:
@@ -230,7 +230,7 @@ def compute_business_intelligence(
     undated_count = 0
 
     for n in canonical_nodes:
-        n_tier = n.get("tier", "T4_self_declared")
+        n_tier = n.get("tier", "T3_self_declared")
         if tier and n_tier != tier:
             continue
         nd = _parse_node_date(n)
@@ -262,8 +262,8 @@ def compute_business_intelligence(
     tier_counts = {k: 0 for k in VALID_TIERS}
     by_tier = {
         "T1_source_attested": {"revenue": 0.0, "expense": 0.0, "receivable": 0.0},
-        "T3_owner_documentary": {"revenue": 0.0, "expense": 0.0, "receivable": 0.0},
-        "T4_self_declared": {"revenue": 0.0, "expense": 0.0, "receivable": 0.0},
+        "T2_owner_documentary": {"revenue": 0.0, "expense": 0.0, "receivable": 0.0},
+        "T3_self_declared": {"revenue": 0.0, "expense": 0.0, "receivable": 0.0},
     }
 
     rev_by_customer: dict[str, float] = defaultdict(float)
@@ -280,9 +280,9 @@ def compute_business_intelligence(
     all_amounts: list[tuple[dict[str, Any], float]] = []
 
     for n in filtered_nodes:
-        n_tier = n.get("tier", "T4_self_declared")
+        n_tier = n.get("tier", "T3_self_declared")
         if n_tier not in by_tier:
-            n_tier = "T4_self_declared"
+            n_tier = "T3_self_declared"
         tier_counts[n_tier] += 1
         for ref in n.get("source_media_urls") or []:
             if ref not in source_refs:
@@ -474,17 +474,17 @@ def compute_business_intelligence(
                     )
 
     # Provenance & profit status
-    verified_rev = by_tier["T1_source_attested"]["revenue"] + by_tier["T3_owner_documentary"]["revenue"]
-    self_declared_rev = by_tier["T4_self_declared"]["revenue"]
+    verified_rev = by_tier["T1_source_attested"]["revenue"] + by_tier["T2_owner_documentary"]["revenue"]
+    self_declared_rev = by_tier["T3_self_declared"]["revenue"]
     has_any_data = len(filtered_nodes) > 0
-    has_verified = (tier_counts["T1_source_attested"] + tier_counts["T3_owner_documentary"]) > 0
+    has_verified = (tier_counts["T1_source_attested"] + tier_counts["T2_owner_documentary"]) > 0
     only_t4 = has_any_data and not has_verified
 
     missing_warnings: list[str] = []
     if not has_any_data:
         missing_warnings.append("No financial evidence recorded for the requested period/filter.")
     if only_t4:
-        missing_warnings.append("All figures are self-declared (T4) estimates; no T1/T3 documentary evidence.")
+        missing_warnings.append("All figures are self-declared (T3) estimates; no T1/T2 documentary evidence.")
     if expense_total == 0 and revenue_total > 0:
         missing_warnings.append("No recorded expenses for this period; profit cannot be verified as net profit.")
     if undated_count > 0:
@@ -526,7 +526,7 @@ def compute_business_intelligence(
             {"month": k, **v} for k, v in monthly_series.items()
         ],
         "evidence_tier_distribution": [
-            {"tier": k, "count": tier_counts[k]} for k in ("T1_source_attested", "T3_owner_documentary", "T4_self_declared")
+            {"tier": k, "count": tier_counts[k]} for k in ("T1_source_attested", "T2_owner_documentary", "T3_self_declared")
         ],
     }
 

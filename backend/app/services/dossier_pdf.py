@@ -129,14 +129,14 @@ def _generate_dynamic_charts(
         plt.close(fig)
         generated.append(("Outstanding Receivables Ageing", p))
 
-    # 5. Evidence Tier Distribution (T1 / T3 / T4)
+    # 5. Evidence Tier Distribution (T1 / T2 / T3)
     tier_dist = charts_data.get("evidence_tier_distribution") or []
     if sum(int(t.get("count", 0)) for t in tier_dist) > 0:
         p = out_dir / "evidence_tiers.png"
         labels_map = {
             "T1_source_attested": "T1 Source-Attested",
-            "T3_owner_documentary": "T3 Owner-Documentary",
-            "T4_self_declared": "T4 Self-Declared",
+            "T2_owner_documentary": "T2 Owner-Documentary",
+            "T3_self_declared": "T3 Self-Declared",
         }
         fig, ax = plt.subplots(figsize=(6.4, 2.4))
         ax.bar(
@@ -145,12 +145,12 @@ def _generate_dynamic_charts(
             color=["#1B4332", "#1D4ED8", "#B45309"],
         )
         ax.set_ylabel("Records", fontsize=8)
-        ax.set_title("Evidence Provenance Distribution (T1 / T3 / T4)", fontsize=10, fontweight="bold")
+        ax.set_title("Evidence Provenance Distribution (T1 / T2 / T3)", fontsize=10, fontweight="bold")
         ax.grid(axis="y", linestyle="--", alpha=0.35)
         plt.tight_layout()
         plt.savefig(p, dpi=150)
         plt.close(fig)
-        generated.append(("Evidence Provenance Distribution (T1 / T3 / T4)", p))
+        generated.append(("Evidence Provenance Distribution (T1 / T2 / T3)", p))
 
     return generated
 
@@ -254,7 +254,7 @@ def render_dossier_pdf(
         profit_val = totals.get("verified_profit_inr") if totals.get("profit_status") == "verified" else totals.get("estimated_profit_inr")
         fin_rows = [
             ["Metric", "Amount (INR)", "Provenance / Notes"],
-            ["Total Recorded Revenue", _fmt_inr(totals.get("revenue_inr")), f"T1+T3: {_fmt_inr(prov.get('verified_or_documented_revenue_inr'))} | T4: {_fmt_inr(prov.get('self_declared_revenue_inr'))}"],
+            ["Total Recorded Revenue", _fmt_inr(totals.get("revenue_inr")), f"T1+T2: {_fmt_inr(prov.get('verified_or_documented_revenue_inr'))} | T3: {_fmt_inr(prov.get('self_declared_revenue_inr'))}"],
             ["Recorded Expenses", _fmt_inr(totals.get("recorded_expenses_inr")), f"{bi.get('supporting_transactions_count', 0)} supporting entries"],
             [profit_label, _fmt_inr(profit_val), f"Status: {totals.get('profit_status', 'estimated')}"],
             ["Cash Inflows / Outflows", f"{_fmt_inr(totals.get('cash_inflows_inr'))} / {_fmt_inr(totals.get('cash_outflows_inr'))}", f"Net Movement: {_fmt_inr(totals.get('net_cash_movement_inr'))}"],
@@ -278,8 +278,8 @@ def render_dossier_pdf(
         story.append(Spacer(1, 6))
         story.append(Paragraph(
             f"Evidence Tier Counts: <b>T1 (Source-attested):</b> {tier_counts.get('T1_source_attested', 0)} &nbsp;|&nbsp; "
-            f"<b>T3 (Owner-documentary):</b> {tier_counts.get('T3_owner_documentary', 0)} &nbsp;|&nbsp; "
-            f"<b>T4 (Self-declared):</b> {tier_counts.get('T4_self_declared', 0)}",
+            f"<b>T2 (Owner-documentary):</b> {tier_counts.get('T2_owner_documentary', 0)} &nbsp;|&nbsp; "
+            f"<b>T3 (Self-declared):</b> {tier_counts.get('T3_self_declared', 0)}",
             small,
         ))
         story.append(Spacer(1, 8))

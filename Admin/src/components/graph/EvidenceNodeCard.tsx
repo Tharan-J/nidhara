@@ -31,9 +31,8 @@ const NODE_ICONS: Record<GraphNodeType, React.ComponentType<{ className?: string
 
 const TIER_STYLES: Record<string, string> = {
   T1: "bg-[#0B5D3B] text-white",
-  T2: "bg-[#10B981]/15 text-[#0B5D3B] border border-[#10B981]/40",
-  T3: "bg-slate-100 text-slate-700 border border-slate-300",
-  T4: "bg-amber-50 text-amber-800 border border-amber-300",
+  T2: "bg-slate-100 text-slate-700 border border-slate-300",
+  T3: "bg-amber-50 text-amber-800 border border-amber-300",
 };
 
 const OUTCOME_STYLES: Record<string, string> = {
@@ -70,7 +69,7 @@ export function EvidenceNodeCard({
         </span>
         <span
           className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-            TIER_STYLES[data.evidenceTier] || TIER_STYLES.T4
+            TIER_STYLES[data.evidenceTier] || TIER_STYLES.T3
           }`}
           title="Nidhara Evidence Tier (not a credit score)"
         >

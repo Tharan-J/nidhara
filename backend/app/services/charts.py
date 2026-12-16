@@ -21,11 +21,11 @@ def generate_tier_breakdown_chart(user_id: str, graph_view: EvidenceGraphView) -
     out_path = out_dir / "tier_breakdown_chart.png"
 
     breakdown = graph_view.tier_breakdown()["counts"]
-    labels = ["T1 (Source Attested)", "T3 (Owner Documentary)", "T4 (Self Declared)"]
+    labels = ["T1 (Source Attested)", "T2 (Owner Documentary)", "T3 (Self Declared)"]
     values = [
         breakdown["T1_source_attested"],
-        breakdown["T3_owner_documentary"],
-        breakdown["T4_self_declared"],
+        breakdown["T2_owner_documentary"],
+        breakdown["T3_self_declared"],
     ]
     colors = ["#2e7d32", "#1565c0", "#ef6c00"]
 
@@ -99,11 +99,11 @@ def generate_evidence_graph_render(user_id: str, graph_view: EvidenceGraphView) 
         pos = nx.spring_layout(g, seed=42)
         color_map = {
             "T1_source_attested": "#66bb6a",
-            "T3_owner_documentary": "#42a5f5",
-            "T4_self_declared": "#ffa726",
+            "T2_owner_documentary": "#42a5f5",
+            "T3_self_declared": "#ffa726",
         }
         node_colors = [
-            color_map.get(g.nodes[n].get("tier", "T4_self_declared"), "#bdbdbd")
+            color_map.get(g.nodes[n].get("tier", "T3_self_declared"), "#bdbdbd")
             for n in g.nodes()
         ]
         labels = {

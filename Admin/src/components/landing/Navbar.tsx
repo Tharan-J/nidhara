@@ -66,7 +66,8 @@ export const Navbar: React.FC = () => {
             </div>
 
             <a
-              href="#dashboard"
+              href="/downloads/nidhara-app.apk"
+              download="nidhara-app.apk"
               className="inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#10264B] hover:bg-[#1B3B6F] text-white text-xs sm:text-sm font-bold transition-all shadow-xs"
             >
               Start Your Journey
@@ -103,7 +104,8 @@ export const Navbar: React.FC = () => {
           <div className="pt-2 border-t border-[#DDF5EC] flex items-center justify-between">
             <span className="text-xs font-bold text-[#087F78]">தமிழ் & English</span>
             <a
-              href="#dashboard"
+              href="/downloads/nidhara-app.apk"
+              download="nidhara-app.apk"
               onClick={() => setMobileMenuOpen(false)}
               className="px-4 py-2 rounded-full bg-[#10264B] text-white text-xs font-bold"
             >

@@ -68,3 +68,11 @@ mobileApp/build/
 mobileApp/.dart_tool/
 mobileApp/android/build/
 mobileApp/android/.gradle/
+
+# Test scripts, legacy backups & internal audit reports
+backend/tests/
+mobileApp/test/
+Admin/tests/
+backend-old/
+*_REPORT.md
+*_AUDIT.md

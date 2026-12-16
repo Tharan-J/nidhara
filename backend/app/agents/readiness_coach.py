@@ -23,7 +23,7 @@ def readiness_coach_node(state: dict[str, Any]) -> dict[str, Any]:
     node_id = state.get("last_created_node_id")
 
     # If a clarification was just flagged unresolved or upgraded/unchanged without remaining gaps,
-    # avoid infinite loops; if value_corrected, re-evaluate the updated node for any remaining gaps (e.g. T4 >= 10000).
+    # avoid infinite loops; if value_corrected, re-evaluate the updated node for any remaining gaps (e.g. T3 >= 10000).
     clar_res = raw_input.get("clarification_resolution")
     if raw_input.get("clarification_resolved") and clar_res in ("tier_upgraded", "tier_unchanged"):
         return {"pending_clarifications": []}
@@ -84,7 +84,7 @@ def readiness_coach_node(state: dict[str, Any]) -> dict[str, Any]:
                     )
                     proposals.append(ex.model_dump(mode="json"))
                     break
-                elif tier == "T4_self_declared" and amount is not None and float(amount) >= 10000:
+                elif tier == "T3_self_declared" and amount is not None and float(amount) >= 10000:
                     ex = ClarificationExchange(
                         exchange_id=str(uuid.uuid4()),
                         session_id=session_id,
@@ -92,7 +92,7 @@ def readiness_coach_node(state: dict[str, Any]) -> dict[str, Any]:
                         question=(
                             f"You declared a {node.get('category')} of ₹{float(amount):,.0f} "
                             f"({node.get('description') or 'entry'}). Do you have a bill, receipt, or ledger photo "
-                            "to upgrade this to documentary evidence (T3)?"
+                            "to upgrade this to documentary evidence (T2)?"
                         ),
                         related_node_id=tid,
                         timestamp_asked=now,

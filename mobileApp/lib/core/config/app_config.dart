@@ -35,8 +35,8 @@ abstract final class AppConfig {
 
   /// Resolved backend base URL:
   /// 1. Explicit `--dart-define=NIDHARA_API_BASE_URL=...` if non-empty.
-  /// 2. Defaults to `http://127.0.0.1:8000` on Web/Desktop and `http://10.0.2.2:8000` on
-  ///    Android Emulator.
+  /// 2. Empty in demo mode.
+  /// 3. Defaults to the deployed Nidhara backend (`https://nidhara.onrender.com`).
   static String get apiBaseUrl {
     final trimmed = _rawApiBaseUrl.trim();
     if (trimmed.isNotEmpty) {
@@ -45,11 +45,7 @@ abstract final class AppConfig {
           : trimmed;
     }
     if (demoModeEnabled) return '';
-    if (kIsWeb) return 'http://127.0.0.1:8000';
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8000';
-    }
-    return 'http://127.0.0.1:8000';
+    return 'https://nidhara.onrender.com';
   }
 
   static bool get hasLiveBackend => apiBaseUrl.trim().isNotEmpty;
@@ -59,8 +55,8 @@ abstract final class AppConfig {
   static const String lakshmiDemoUserId =
       '11111111-1111-4111-8111-111111111101';
 
-  static const Duration connectTimeout = Duration(seconds: 12);
-  static const Duration receiveTimeout = Duration(seconds: 25);
+  static const Duration connectTimeout = Duration(seconds: 30);
+  static const Duration receiveTimeout = Duration(seconds: 45);
   static const Duration longReceiveTimeout = Duration(seconds: 90);
 
   /// Safe file upload boundaries per security requirements.

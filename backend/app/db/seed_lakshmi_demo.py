@@ -93,11 +93,11 @@ def seed_lakshmi_demo_business(db: Session) -> str:
             )
         )
 
-    # Supplier Invoices (T3_owner_documentary)
+    # Supplier Invoices (T2_owner_documentary)
     manager.add_node(
         EvidenceNode(
             node_id="inv_LTB_2026_27_104",
-            tier="T3_owner_documentary",
+            tier="T2_owner_documentary",
             category="expense",
             amount=10500.0,
             date=dt.date(2026, 11, 25),
@@ -114,7 +114,7 @@ def seed_lakshmi_demo_business(db: Session) -> str:
     manager.add_node(
         EvidenceNode(
             node_id="inv_LTB_2026_27_112",
-            tier="T3_owner_documentary",
+            tier="T2_owner_documentary",
             category="expense",
             amount=8200.0,
             date=dt.date(2026, 12, 1),

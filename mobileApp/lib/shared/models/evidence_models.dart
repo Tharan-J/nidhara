@@ -8,16 +8,16 @@ enum EvidenceTier {
     technicalLabel: 'T1 — Source-attested',
     simpleLabelTamil: 'வங்கி / அதிகாரப்பூர்வ ஆதாரம்',
   ),
-  t3(
-    code: 'T3',
+  t2(
+    code: 'T2',
     simpleLabel: 'Owner-Provided Documentary',
-    technicalLabel: 'T3 — Owner-provided documentary',
+    technicalLabel: 'T2 — Owner-provided documentary',
     simpleLabelTamil: 'உரிமையாளர் வழங்கிய ஆவணம்',
   ),
-  t4(
-    code: 'T4',
+  t3(
+    code: 'T3',
     simpleLabel: 'Self-Declared Only',
-    technicalLabel: 'T4 — Self-declared',
+    technicalLabel: 'T3 — Self-declared',
     simpleLabelTamil: 'நீங்கள் குறிப்பிட்டது மட்டும்',
   );
 
@@ -40,8 +40,8 @@ enum EvidenceTier {
   static EvidenceTier fromBackend(String? raw) {
     final s = (raw ?? '').trim().toUpperCase();
     if (s.startsWith('T1')) return EvidenceTier.t1;
-    if (s.startsWith('T3')) return EvidenceTier.t3;
-    return EvidenceTier.t4;
+    if (s.startsWith('T2')) return EvidenceTier.t2;
+    return EvidenceTier.t3;
   }
 }
 

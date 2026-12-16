@@ -273,7 +273,7 @@ def _synthesize_response(
         f"Collected claim: {claim}\n"
         f"Specialist findings: {findings.model_dump_json()}\n"
         "Rules: Be concise (2-3 sentences). Only state facts present in Specialist findings. "
-        "Do not invent amounts or promise loan approval. Remind gently if evidence is still self-declared (T4)."
+        "Do not invent amounts or promise loan approval. Remind gently if evidence is still self-declared (T3)."
     )
     reply, ok = call_llm(
         agent_name="intake_response",
@@ -293,7 +293,7 @@ def _synthesize_response(
         if not bi.get("has_any_data"):
             return bi.get("insufficient_data_reason") or "No financial evidence has been recorded yet."
         prov = bi.get("provenance_breakdown") or {}
-        note = " (includes self-declared T4 estimates)" if prov.get("self_declared_revenue_inr", 0) > 0 else ""
+        note = " (includes self-declared T3 estimates)" if prov.get("self_declared_revenue_inr", 0) > 0 else ""
         return (
             f"Revenue: ₹{totals.get('revenue_inr', 0):,.0f}, "
             f"Expenses: ₹{totals.get('expense_inr', 0):,.0f}, "
@@ -683,7 +683,7 @@ def handle_conversational_turn(
         # Update evidence completeness from actual persisted EvidenceGraph tier breakdown
         if findings.evidence_summary and "tier_breakdown" in findings.evidence_summary:
             counts = (findings.evidence_summary.get("tier_breakdown") or {}).get("counts") or {}
-            completeness.evidence_complete = (counts.get("T1_source_attested", 0) + counts.get("T3_owner_documentary", 0)) > 0
+            completeness.evidence_complete = (counts.get("T1_source_attested", 0) + counts.get("T2_owner_documentary", 0)) > 0
 
         reply_text = _synthesize_response(
             intent=intent,

@@ -261,24 +261,24 @@ class CollectionSessionModel {
 class EvidenceProvenanceModel {
   const EvidenceProvenanceModel({
     required this.t1Count,
+    required this.t2Count,
     required this.t3Count,
-    required this.t4Count,
     this.verifiedOrDocumentedRevenueInr,
     this.selfDeclaredRevenueInr,
   });
 
   final int t1Count;
+  final int t2Count;
   final int t3Count;
-  final int t4Count;
   final double? verifiedOrDocumentedRevenueInr;
   final double? selfDeclaredRevenueInr;
 
-  int get totalCount => t1Count + t3Count + t4Count;
+  int get totalCount => t1Count + t2Count + t3Count;
 
   EvidenceTier get dominantTier {
     if (t1Count > 0) return EvidenceTier.t1;
-    if (t3Count > 0) return EvidenceTier.t3;
-    return EvidenceTier.t4;
+    if (t2Count > 0) return EvidenceTier.t2;
+    return EvidenceTier.t3;
   }
 
   factory EvidenceProvenanceModel.fromJson(Map<String, dynamic> json) {
@@ -287,8 +287,8 @@ class EvidenceProvenanceModel {
         : const <String, dynamic>{};
     return EvidenceProvenanceModel(
       t1Count: _toInt(counts['T1_source_attested']),
-      t3Count: _toInt(counts['T3_owner_documentary']),
-      t4Count: _toInt(counts['T4_self_declared']),
+      t2Count: _toInt(counts['T2_owner_documentary']),
+      t3Count: _toInt(counts['T3_self_declared']),
       verifiedOrDocumentedRevenueInr: _toNullableDouble(
         json['verified_or_documented_revenue_inr'],
       ),

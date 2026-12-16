@@ -45,11 +45,11 @@ class EvidenceGraphView:
         total = len(nodes)
         counts = {
             "T1_source_attested": 0,
-            "T3_owner_documentary": 0,
-            "T4_self_declared": 0,
+            "T2_owner_documentary": 0,
+            "T3_self_declared": 0,
         }
         for n in nodes:
-            t = n.get("tier", "T4_self_declared")
+            t = n.get("tier", "T3_self_declared")
             if t in counts:
                 counts[t] += 1
         if total == 0:

@@ -13,7 +13,7 @@ import {
 } from "@/lib/monitoringApi";
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://nidhara.onrender.com";
 
 export default function AdminDossiersPage() {
   const [demo] = useDemoMode();

@@ -73,7 +73,7 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-/// Displays T1–T4 evidence level alongside plain-language meaning.
+/// Displays T1–T3 evidence level alongside plain-language meaning.
 class EvidenceTierBadge extends StatelessWidget {
   const EvidenceTierBadge({
     super.key,
@@ -90,8 +90,8 @@ class EvidenceTierBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final StatusTone tone = switch (tier) {
       EvidenceTier.t1 => StatusTone.completed,
-      EvidenceTier.t3 => StatusTone.inProgress,
-      EvidenceTier.t4 => StatusTone.neutral,
+      EvidenceTier.t2 => StatusTone.inProgress,
+      EvidenceTier.t3 => StatusTone.neutral,
     };
 
     final label = showTechnicalCode
@@ -103,7 +103,7 @@ class EvidenceTierBadge extends StatelessWidget {
       tone: tone,
       icon: tier == EvidenceTier.t1
           ? Icons.verified_outlined
-          : tier == EvidenceTier.t3
+          : tier == EvidenceTier.t2
           ? Icons.fact_check_outlined
           : Icons.edit_note_rounded,
     );

@@ -97,7 +97,7 @@ class _DailyLedgerScreenState extends ConsumerState<DailyLedgerScreen> {
               _noteCtrl.clear();
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Entry saved as self-declared record (T4).'),
+                  content: Text('Entry saved as self-declared record (T3).'),
                 ),
               );
             }
